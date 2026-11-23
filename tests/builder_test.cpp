@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-// Tests of the MIDI file builder. The golden bytes and values are fixed: a change to them is a change of seqlib's
-// output.
+// Tests of the MIDI file builder. The golden bytes and values are fixed: a change to them changes the output of seqlib.
 
 #include "seqlib/midi/builder.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -23,7 +24,7 @@ using seqlib::midi::TrackBuilder;
 using seqlib::test::FromHex;
 namespace cc = seqlib::midi::cc;
 
-// The bytes of OrderCase()'s file.
+// The bytes of the file of OrderCase().
 constexpr char kOrderGolden[] =
     "4d546864000000060001000200604d54726b0000004100ff0304536f6e6700ff510307a12000ff58040302180830ff5103061a80"
     "30ff06096c6f6f70537461727400ff5103061a8060ff06076c6f6f70456e6408ff2f004d54726b0000007300ff03044c65616400"
@@ -31,7 +32,7 @@ constexpr char kOrderGolden[] =
     "009043500cb90a7f00997f7f0ce0000001e07f7f17803c0001803e0000804000018041000080430001897f00868c3db00b4000ff"
     "2f00";
 
-// The bytes of RetimeCase()'s file.
+// The bytes of the file of RetimeCase().
 constexpr char kRetimeGolden[] = "4d546864000000060001000100f04d54726b0000000c0a913e640a813e001eff2f00";
 
 // Events of every kind but key pressures and system exclusive messages, added out of order, several at one tick, with
@@ -80,7 +81,8 @@ FileBuilder OrderCase()
     return file;
 }
 
-// Every tick halved, then the division halved. One note's on and off fall on the same tick. The note is left out.
+// Every tick halved, then the division halved. The note-on and the note-off of one note fall on the same tick. The note
+// is left out.
 FileBuilder RetimeCase()
 {
     FileBuilder file(480);
@@ -130,6 +132,31 @@ SEQLIB_TEST(builder, LevelsToControllers)
     seqlib::testing::SetContext("");
 }
 
+// A bend by a fraction of the bend range: 8192 at the centre, 8192 steps down and 8191 up, rounded half away from zero.
+SEQLIB_TEST(builder, PitchWheelValueRoundsAndClamps)
+{
+    struct Case
+    {
+        double fraction;
+        int value;
+    };
+    constexpr double kInfinity = std::numeric_limits<double>::infinity();
+    const Case kCases[] = {
+        {0.0, 8192},          {0.5, 12288},   {-1.0, 0},           {1.0, 16383},
+        {2.0, 16383},         {-2.0, 0},      {7.0 / 12.0, 12971}, {0.5 / 8192, 8193},
+        {-0.5 / 8192, 8191},  {1e300, 16383}, {kInfinity, 16383},  {-kInfinity, 0},
+        {std::nan(""), 8192},
+    };
+
+    for (const Case& c : kCases)
+    {
+        seqlib::testing::SetContext("fraction " + std::to_string(c.fraction));
+        SEQLIB_CHECK_EQ(seqlib::midi::PitchWheelValue(c.fraction), c.value);
+    }
+
+    seqlib::testing::SetContext("");
+}
+
 // A tempo event stores the tempo in 24 bits. Tempo() writes a tempo slower than 0xFFFFFF microseconds per quarter note
 // as 0xFFFFFF. It doesn't write the much faster tempo of the low 24 bits.
 SEQLIB_TEST(builder, TempoClampsToTheSlowestThatAnEventHolds)
@@ -166,11 +193,11 @@ SEQLIB_TEST(builder, KeyPressureSortsBeforeNoteOns)
     const std::vector<uint8_t> actual = track.Encode();
 
     const std::vector<uint8_t> kExpected = {
-        0x00, 0x81, 0x3E, 0x00, // note off
+        0x00, 0x81, 0x3E, 0x00, // note-off
         0x00, 0xA1, 0x3C, 0x7F, // key pressure
-        0x00, 0x91, 0x40, 0x5A, // note on before programs
+        0x00, 0x91, 0x40, 0x5A, // note-on before programs
         0x00, 0xC1, 0x05,       // program change
-        0x00, 0x91, 0x3C, 0x64, // note on
+        0x00, 0x91, 0x3C, 0x64, // note-on
         0x05, 0xA1, 0x3C, 0x7F, // key pressure, clamped to 127
         0x00, 0xA1, 0x3D, 0x00, // key pressure, clamped to 0
         0x00, 0xFF, 0x2F, 0x00, // end of track
@@ -179,9 +206,9 @@ SEQLIB_TEST(builder, KeyPressureSortsBeforeNoteOns)
 }
 
 // A system exclusive message goes after the meta events at its tick and before the note-offs and key pressures. Its
-// event holds F0, the number of bytes after F0 as a variable-length quantity, then those bytes. The Standard MIDI File
-// specification stores the message F0 43 12 00 07 F7 as F0 05 43 12 00 07 F7. A message of 130 bytes has 129 bytes
-// after its F0. That length takes two bytes.
+// event contains F0, the number of bytes after F0 as a variable-length quantity, then those bytes. The Standard MIDI
+// File specification stores the message F0 43 12 00 07 F7 as F0 05 43 12 00 07 F7. A message of 130 bytes has 129 bytes
+// after its F0. That length occupies two bytes.
 SEQLIB_TEST(builder, SysExSortsAfterMetaEvents)
 {
     std::vector<uint8_t> long_message(130, 0x55);
@@ -200,12 +227,12 @@ SEQLIB_TEST(builder, SysExSortsAfterMetaEvents)
 
     std::vector<uint8_t> expected = {
         0x00, 0xFF, 0x06, 0x01, 0x41,                   // marker "A"
-        0x00, 0xF0, 0x05, 0x43, 0x12, 0x00, 0x07, 0xF7, // the specification's example
+        0x00, 0xF0, 0x05, 0x43, 0x12, 0x00, 0x07, 0xF7, // the example in the specification
         0x00, 0xF0, 0x01, 0xF7,                         // a message without data bytes
-        0x00, 0x81, 0x3E, 0x00,                         // note off
+        0x00, 0x81, 0x3E, 0x00,                         // note-off
         0x00, 0xA1, 0x3C, 0x7F,                         // key pressure
-        0x00, 0x91, 0x3C, 0x64,                         // note on
-        0x01, 0xF0, 0x81, 0x01,                         // the long message's F0 and length
+        0x00, 0x91, 0x3C, 0x64,                         // note-on
+        0x01, 0xF0, 0x81, 0x01,                         // the F0 and the length of the long message
     };
     expected.insert(expected.end(), 128, 0x55);
     expected.insert(expected.end(), {0xF7, 0x00, 0xFF, 0x2F, 0x00}); // its F7, then the end of the track
@@ -240,7 +267,7 @@ SEQLIB_TEST(builder, SysExRefusesMalformedMessages)
     SEQLIB_CHECK(track.Encode() == std::vector<uint8_t>({0x00, 0xFF, 0x2F, 0x00}));
 }
 
-// BendRange writes the events of six Control() calls. They keep their place among the tick's other events.
+// BendRange writes the events of six Control() calls. They keep their place among the other events of the tick.
 SEQLIB_TEST(builder, BendRangeMatchesItsControllers)
 {
     TrackBuilder by_hand;
@@ -258,12 +285,12 @@ SEQLIB_TEST(builder, BendRangeMatchesItsControllers)
     with_range.BendRange(0, 2, 12);
     with_range.PitchBend(0, 2, 8192);
 
-    // Each event takes four bytes: the note on, the six controllers, the bend and the end of the track.
+    // Each event occupies four bytes: the note-on, the six controllers, the bend and the end of the track.
     SEQLIB_CHECK(with_range.Encode() == by_hand.Encode());
     SEQLIB_CHECK(by_hand.Encode().size() == 9 * 4);
 }
 
-// The controller numbers are those of the MIDI 1.0 specification's table of control changes. BendRange ends by
+// The controller numbers are those of the table of control changes in the MIDI 1.0 specification. BendRange ends by
 // selecting the null RPN.
 SEQLIB_TEST(builder, ControllerNumbersFollowTheSpecification)
 {

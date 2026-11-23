@@ -88,4 +88,14 @@ PreparedWave PrepareForSfz(const Pcm& pcm, uint32_t crossfade)
     return UnrollLoop(pcm, 0, std::max(crossfade, kSfzMinimum), kSfzMinimum, kSfzMinimum);
 }
 
+uint32_t SfzLoopCrossfade(uint32_t sample_rate)
+{
+    return (sample_rate * 4 + 999) / 1000;
+}
+
+uint32_t SfzLoopCrossfade(float sample_rate)
+{
+    return static_cast<uint32_t>((sample_rate * 4.0f + 999.0f) / 1000.0f);
+}
+
 } // namespace seqlib

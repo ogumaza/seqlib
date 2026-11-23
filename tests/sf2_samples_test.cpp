@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // Tests of seqlib/sf2/samples.h: the samples that a prepared wave becomes, their names, loops and links, and the limit
-// on a SoundFont's samples.
+// on the samples of a SoundFont.
 
 #include <cstddef>
 #include <cstdint>

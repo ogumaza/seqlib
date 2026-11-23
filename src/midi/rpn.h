@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// The controllers that set a channel's pitch bend range, for TrackBuilder::BendRange and the performance writer. The
-// header is private and isn't installed.
+// The controllers that set the pitch bend range of a channel, for TrackBuilder::BendRange and the performance writer.
+// The header is private and isn't installed.
 
 #pragma once
 

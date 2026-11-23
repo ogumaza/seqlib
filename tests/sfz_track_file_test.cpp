@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Golden tests for seqlib/sfz/track_file.h. Every line that TrackFiles writes is output. The hook's text is made up
-// here. The rest of the expected text is fixed: a change to it is a change of seqlib's output.
+// Golden tests for seqlib/sfz/track_file.h. Every line that TrackFiles writes is output. The text of the hook is made
+// up here. The rest of the expected text is fixed: a change to it changes the output of seqlib.
 
 #include <cstdint>
 #include <string>
@@ -19,7 +19,7 @@ namespace sfz = seqlib::sfz;
 
 using seqlib::test::kPanCurveText;
 
-// The <global> header's volume controllers.
+// The volume controllers of the <global> header.
 const char* const kVolumes =
     "amplitude_oncc7=100 amplitude_curvecc7=4 amplitude_smoothcc7=0 amplitude_oncc11=100 "
     "amplitude_curvecc11=4 amplitude_smoothcc11=0\n";
@@ -84,21 +84,21 @@ sfz::TrackFileOptions Options()
 
 SEQLIB_TEST(sfz_track_file, ControlHeaderEndsWithThePanCurve)
 {
-    const std::string expected =
+    const std::string kExpected =
         std::string("<control>\ndefault_path=../samples/\nhint_ram_based=1\n\n") + kPanCurveText;
 
     SEQLIB_CHECK_EQ(sfz::kPanCurve, 7);
-    SEQLIB_CHECK(sfz::ControlHeader() == expected);
+    SEQLIB_CHECK(sfz::ControlHeader() == kExpected);
 }
 
 SEQLIB_TEST(sfz_track_file, GlobalHeaderGivesTheBendRangeInCents)
 {
-    const std::string expected = std::string(
-                                     "<global>\nbend_up=1200 bend_down=-1200\n"
-                                     "pan_oncc10=100 pan_curvecc10=7 pan_smoothcc10=0\n") +
-                                 kVolumes;
+    const std::string kExpected = std::string(
+                                      "<global>\nbend_up=1200 bend_down=-1200\n"
+                                      "pan_oncc10=100 pan_curvecc10=7 pan_smoothcc10=0\n") +
+                                  kVolumes;
 
-    SEQLIB_CHECK(sfz::GlobalHeader(12) == expected);
+    SEQLIB_CHECK(sfz::GlobalHeader(12) == kExpected);
 }
 
 SEQLIB_TEST(sfz_track_file, ThreeTracksOnTwoChannels)

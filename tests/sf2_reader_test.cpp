@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// Tests of the SoundFont reader and checker, on SoundFonts that seqlib's writer makes. Some of them are damaged on
+// Tests of the SoundFont reader and checker, on SoundFonts that the seqlib writer makes. Some of them are damaged on
 // purpose.
 
 #include <algorithm>
@@ -24,7 +24,7 @@ namespace
 {
 
 // A mono sample of 64 points with a loop that SoundFont players accept: 8 points before it, 40 in it and 16 after it.
-// The point at 20 holds `peak`.
+// The point at 20 is `peak`.
 sf2::Sample LoopedSample(const std::string& name, int16_t peak)
 {
     sf2::Sample s;
@@ -125,6 +125,28 @@ SEQLIB_TEST(sf2_reader, RecordsHoldTheChunks)
     SEQLIB_CHECK(gens.at(sf2::kSampleId) == 1);
 }
 
+// The modulators of a zone come back in their order, with every field of their imod records (SoundFont 2.04, section
+// 7.8). A zone without modulators has none.
+SEQLIB_TEST(sf2_reader, ZoneModulatorsKeepTheirOrder)
+{
+    sf2::SoundFont sf = ValidSoundFont();
+    sf.instruments[1].zones[1].modulators = {
+        {sf2::kSrcModWheel, sf2::kPan, -1000, sf2::kSrcPan, sf2::kAbsoluteValue},
+        {sf2::kNoController, sf2::kInitialAttenuation, 25, sf2::kNoController, sf2::kLinear},
+    };
+
+    const sf2::Records records = sf2::Read(sf2::Write(sf));
+    const std::vector<sf2::Modulator> none = records.ZoneModulators(1);
+    const std::vector<sf2::Modulator> two = records.ZoneModulators(2);
+
+    SEQLIB_CHECK(none.empty());
+    SEQLIB_REQUIRE_EQ(two.size(), 2);
+    SEQLIB_CHECK(two[0].source == sf2::kSrcModWheel && two[0].dest == sf2::kPan && two[0].amount == -1000);
+    SEQLIB_CHECK(two[0].amount_source == sf2::kSrcPan && two[0].transform == sf2::kAbsoluteValue);
+    SEQLIB_CHECK(two[1].source == sf2::kNoController && two[1].dest == sf2::kInitialAttenuation && two[1].amount == 25);
+    SEQLIB_CHECK(two[1].amount_source == sf2::kNoController && two[1].transform == sf2::kLinear);
+}
+
 // The record sizes are those of section 7.2 of the SoundFont 2.04 specification.
 SEQLIB_TEST(sf2_reader, RecordSizesFollowTheSpecification)
 {
@@ -209,8 +231,8 @@ SEQLIB_TEST(sf2_reader, CheckFindsDuplicatePresets)
 
 SEQLIB_TEST(sf2_reader, CheckFindsASampleIdThatIsntLast)
 {
-    // Records 1 and 2 of igen, 4 bytes each, are the sampleModes and the sampleID of instrument 0's zone. The swap puts
-    // the sampleID before the sampleModes.
+    // Records 1 and 2 of igen, 4 bytes each, are the sampleModes and the sampleID of the zone of instrument 0. The swap
+    // puts the sampleID before the sampleModes.
     std::vector<uint8_t> data = sf2::Write(ValidSoundFont());
     const std::optional<std::size_t> igen = ChunkData(data, "igen");
     SEQLIB_REQUIRE(igen.has_value());

@@ -22,11 +22,17 @@ namespace seqlib::midi
 // constant-power pan law. When both levels are 0, only CC11 changes.
 void LevelsToControllers(double left, double right, int& cc10, int& cc11);
 
+// Returns the pitch bend value, from 0 to 16383 with the centre at 8192, of a bend by `fraction` of the bend range:
+// `fraction` x 8192 rounded half away from zero, plus 8192, clamped to 0 to 16383. A bend of `semitones` with a bend
+// range of `range` semitones is a fraction of semitones / range. An infinite fraction gives 0 or 16383, and NaN gives
+// 8192.
+int PitchWheelValue(double fraction);
+
 // A track of a Standard MIDI File. Events can be added in any order. They're written by tick. At the same tick, meta
 // events come first, then system exclusive messages, note-offs, key pressures, bank selects, program changes,
-// controllers, pitch bends and note-ons. Events of one kind keep the order they were added in. A tick's events can also
-// take steps. Each step's events come after those of the steps before it. Steps allow a note to play between two
-// program changes at its tick.
+// controllers, pitch bends and note-ons. Events of one kind keep the order they were added in. The events of a tick can
+// also be split into steps. The events of each step come after those of the steps before it. Steps allow a note to play
+// between two program changes at its tick.
 class TrackBuilder
 {
 public:
@@ -43,14 +49,14 @@ public:
 
     void TimeSignature(uint32_t tick, int numerator, int denominator_pow2);
 
-    // Adds a tempo change at `tick` to the tempo that the track's tempo changes give there, if the track has any. The
-    // change goes after the meta events added at `tick` so far, such as a loopStart marker. A player that jumps back to
-    // the marker and keeps the tempo it was playing then takes the tempo that the tick had the first time.
+    // Adds a tempo change at `tick` to the tempo that the tempo changes of the track set there, if the track has any.
+    // The change goes after the meta events added at `tick` so far, such as a loopStart marker. A player that jumps
+    // back to the marker and keeps the tempo it was playing then plays at the tempo that the tick had the first time.
     void RepeatTempo(uint32_t tick);
 
-    // Adds the system exclusive message `message`, from its F0 to its F7. The event holds F0, the number of bytes after
-    // F0 as a variable-length quantity, then those bytes. Throws std::invalid_argument for a message that doesn't start
-    // with F0 and end with F7, or that has a byte above 127 between them.
+    // Adds the system exclusive message `message`, from its F0 to its F7. The event contains F0, the number of bytes
+    // after F0 as a variable-length quantity, then those bytes. Throws std::invalid_argument for a message that doesn't
+    // start with F0 and end with F7, or that has a byte above 127 between them.
     void SysEx(uint32_t tick, const std::vector<uint8_t>& message);
 
     // Adds a note-on at step `step` of its tick. With `before_programs`, the note-on goes before the bank selects and
@@ -75,9 +81,9 @@ public:
     // Adds a pitch bend of `value`, from 0 to 16383 with the centre at 8192.
     void PitchBend(uint32_t tick, int ch, int value);
 
-    // Sets channel `ch`'s pitch bend range to `semitones` with RPN 0, then selects the null RPN. With the null RPN
-    // selected, later data entry changes nothing. The six controllers sort with the tick's other controllers. No pitch
-    // bend is added.
+    // Sets the pitch bend range of channel `ch` to `semitones` with RPN 0, then selects the null RPN. With the null RPN
+    // selected, later data entry changes nothing. The six controllers sort with the other controllers of the tick. No
+    // pitch bend is added.
     void BendRange(uint32_t tick, int ch, int semitones);
 
     // Makes the track last at least until `tick`.
@@ -86,13 +92,13 @@ public:
         end_ = std::max(end_, tick);
     }
 
-    // Moves each event, and the track's end, to the tick that `place` returns for the event's tick. `place` mustn't put
-    // any two ticks out of order. A note whose note-on and note-off then fall on the same tick would no longer play.
-    // The note is left out. Retime pairs each note-off with the latest note-on of its key and channel that was added
-    // before it. Add a note's note-off before the next note-on of the same key and channel.
+    // Moves each event, and the end of the track, to the tick that `place` returns for the tick of the event. `place`
+    // mustn't put any two ticks out of order. A note whose note-on and note-off then fall on the same tick would no
+    // longer play. The note is left out. Retime pairs each note-off with the latest note-on of its key and channel that
+    // was added before it. Add the note-off of a note before the next note-on of the same key and channel.
     void Retime(const std::function<uint32_t(uint32_t)>& place);
 
-    // Returns the track's events as the data of an MTrk chunk.
+    // Returns the events of the track as the data of an MTrk chunk.
     std::vector<uint8_t> Encode() const;
 
 private:
@@ -114,7 +120,7 @@ private:
     struct Event
     {
         uint32_t tick;
-        int step; // its step at the tick. Steps sort before `order`.
+        int step; // the step at the tick. Steps sort before `order`.
         int order;
         std::vector<uint8_t> bytes;
     };

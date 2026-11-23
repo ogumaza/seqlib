@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// A SoundFont's presets (see presets.h).
+// The presets of a SoundFont (see presets.h).
 
 #include "seqlib/sf2/presets.h"
 

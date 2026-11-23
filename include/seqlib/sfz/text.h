@@ -10,8 +10,8 @@
 namespace seqlib::sfz
 {
 
-// Formats `v` with at most `decimals` fractional digits. Trailing zeros go, and "-0" becomes "0". The decimal point is
-// '.' in any locale.
+// Formats `v` with at most `decimals` fractional digits. Trailing zeros are removed, and "-0" becomes "0". The decimal
+// point is '.' in any locale.
 std::string Number(double v, int decimals);
 
 // Writes a <curve> with index `index` that maps controller values 0-127 through `f`, after a comment line with `what`.

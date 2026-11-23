@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// Golden tests for seqlib/sf2/units.h. The expected values are fixed: a change to them is a change of seqlib's output.
+// Golden tests for seqlib/sf2/units.h. The expected values are fixed: a change to them changes the output of seqlib.
 // They hold for code built with -ffp-contract=off.
 
 #include "seqlib/sf2/units.h"
@@ -120,8 +120,8 @@ constexpr PanCase kPans[] = {
     {0x1.8p+0, 0x1p+0},
 };
 
-// The values that a file gets from SoundFontPan((k - 64) / 63.0) for k = 0..127: SoundFont's pan generator (500 times
-// the pan, rounded), SFZ's pan in tenths of a percent (1000 times) and a MIDI pan (64 + 64 times, held to 0..127).
+// The values that a file gets from SoundFontPan((k - 64) / 63.0) for k = 0..127: the SoundFont pan generator (500 times
+// the pan, rounded), the SFZ pan in tenths of a percent (1000 times) and a MIDI pan (64 + 64 times, clamped to 0..127).
 struct RoundedPan
 {
     int generator, tenths, midi;
@@ -152,7 +152,7 @@ constexpr RoundedPan kRoundedPans[128] = {
     {443, 886, 121},  {500, 1000, 127},
 };
 
-// Times of whole frames of 280,896 cycles at 16,777,216 cycles a second. ToTimecents takes them with no limits.
+// Times of whole frames of 280,896 cycles at 16,777,216 cycles a second. ToTimecents converts them with no limits.
 struct UnlimitedTimecentsCase
 {
     double ms;
@@ -178,23 +178,23 @@ constexpr HertzCase kLfoFrequencies[] = {
     {8.176, 0}, {16.352, 1200}, {4.088, -1200}, {0.01, -11610}, {1000.0, 4500}, {0.0001, -16000},
 };
 
-// Absolute cents, 1200 log2(hz / 8.176), with no limits. 440 Hz is 6900 cents: MIDI key 69. 1000 Hz, 20 kHz and 0.1
-// mHz are outside the range of the LFO generators.
+// Absolute cents, 1200 log2(hz / 8.176), with no limits. 440 Hz is 6900 cents: MIDI key 69. 1000 Hz, 20 kHz and
+// 0.1 mHz are outside the range of the LFO generators.
 constexpr HertzCase kAbsoluteCents[] = {
     {8.176, 0}, {16.352, 1200}, {440.0, 6900}, {1000.0, 8321}, {20000.0, 13508}, {0.0001, -19583},
 };
 
-// Attenuations in the form that zones hold them. SoundFont 2.04 gives initialAttenuation, generator 48, a range of 0 to
-// 1440 cB (section 8.1.3). The generator holds 2.5 times the attenuation, rounded to the nearest centibel, up to that
-// limit. Synthesizers that apply 0.4 of the generator play its limit as 576 cB. Beyond that, a modulator holds the
-// rest, rounded to the nearest centibel. Its source and amount source are 0, No Controller. Section 8.2.1 counts No
-// Controller as 1. The modulator's destination is 48. Its transform is 0, linear. Its amount adds to the generator's
-// value (sections 7.8 and 9.5.1).
+// Attenuations in the form that zones store them. SoundFont 2.04 sets a range of 0 to 1440 cB for initialAttenuation,
+// generator 48 (section 8.1.3). The generator contains 2.5 times the attenuation, rounded to the nearest centibel, up
+// to that limit. Synthesizers that apply 0.4 of the generator play its limit as 576 cB. Beyond that, a modulator
+// contains the rest, rounded to the nearest centibel. Its source and amount source are 0, No Controller. Section 8.2.1
+// counts No Controller as 1. The destination of the modulator is 48. Its transform is 0, linear. Its amount adds to the
+// value of the generator (sections 7.8 and 9.5.1).
 struct ZoneAttenuationCase
 {
     double centibels;
     int generator;
-    int modulator; // the modulator's amount, or 0 for no modulator
+    int modulator; // the amount of the modulator, or 0 for no modulator
 };
 
 constexpr ZoneAttenuationCase kZoneAttenuations[] = {
@@ -204,7 +204,7 @@ constexpr ZoneAttenuationCase kZoneAttenuations[] = {
     {0.1, 0, 0},
     {0.4, 1, 0},
     {2.5, 6, 0},      // 6.25 rounds down
-    {60.0, 150, 0},   // section 8.1.2's example, 6 dB below full scale
+    {60.0, 150, 0},   // the example of section 8.1.2, 6 dB below full scale
     {123.4, 309, 0},  // 308.5 rounds away from zero
     {200.0, 500, 0},  // 20 dB
     {575.9, 1440, 0}, // 1439.75 rounds up to the limit
@@ -213,12 +213,12 @@ constexpr ZoneAttenuationCase kZoneAttenuations[] = {
     {576.5, 1440, 1}, // 0.5 cB more rounds away from zero
     {700.0, 1440, 124},
     {1440.0, 1440, 864},
-    {1500.0, 1440, 864}, // held to 1440 cB
+    {1500.0, 1440, 864}, // clamped to 1440 cB
     {std::numeric_limits<double>::infinity(), 1440, 864},
     {std::numeric_limits<double>::quiet_NaN(), 0, 0},
 };
 
-// Math libraries can round atan differently in its last bits. Near a pan of 0.5, SoundFontPan's subtraction of 1
+// Math libraries can round atan differently in its last bits. Near a pan of 0.5, the subtraction of 1 in SoundFontPan
 // magnifies that to a few ulps of its result. The rounded values that reach a file still have to match exactly (see
 // RoundedPans).
 constexpr double kPanTolerance = 1e-15;
@@ -261,6 +261,33 @@ SEQLIB_TEST(units, LfoFrequencies)
         seqlib::testing::SetContext("hz " + std::to_string(c.hz));
         SEQLIB_CHECK_EQ(seqlib::sf2::LfoFrequency(c.hz), c.expected);
     }
+}
+
+// A sustain level in decibels becomes centibels of attenuation, rounded to the nearest, halves away from zero. The
+// generator's range is 0 to 1440 cB (SoundFont 2.01, section 8.1.3): a level above the peak gives 0, and one more than
+// 144 dB down gives 1440.
+SEQLIB_TEST(units, SustainCentibels)
+{
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(0.0), 0);
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(-12.04), 120);
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(-0.05), 1);
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(3.0), 0);
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(-144.0), 1440);
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(-200.0), 1440);
+}
+
+// A level beyond the range of lround is clamped first. Silence, -inf dB, gives no sustain: the full 1440 cB. NaN gives
+// 0 on every platform, though lround of NaN differs between them.
+SEQLIB_TEST(units, SustainCentibelsOfInfiniteLevels)
+{
+    constexpr double kInfinity = std::numeric_limits<double>::infinity();
+    constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(-kInfinity), 1440);
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(-1e300), 1440);
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(kInfinity), 0);
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(1e300), 0);
+    SEQLIB_CHECK_EQ(seqlib::sf2::SustainCentibels(kNan), 0);
 }
 
 SEQLIB_TEST(units, AbsoluteCentsHaveNoLimits)

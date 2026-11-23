@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// Golden tests for seqlib/sfz/text.h. The expected values are fixed: a change to them is a change of seqlib's output.
+// Golden tests for seqlib/sfz/text.h. The expected values are fixed: a change to them changes the output of seqlib.
 
 #include <clocale>
 #include <cstddef>
@@ -53,7 +53,7 @@ constexpr NumberCase kNumbers[] = {
 struct CommentCase
 {
     const char* text;
-    std::size_t size; // the text can hold a NUL
+    std::size_t size; // the text can contain a NUL
     const char* expected;
 };
 

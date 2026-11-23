@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // Standard MIDI File encoding: variable-length quantities, the header and track chunks, the bytes of meta and tempo
-// events, and an encoder for a track's events in time order.
+// events, and an encoder for the events of a track in time order.
 
 #pragma once
 
@@ -63,11 +63,12 @@ void AppendHeader(std::vector<uint8_t>& out, uint16_t format, uint16_t tracks, u
 // Appends a track chunk (MTrk) whose data is `body`.
 void AppendTrack(std::vector<uint8_t>& out, std::span<const uint8_t> body);
 
-// Returns the bytes of a meta event of `type` that holds `text`: 0xFF, the type, the text's length and the text.
+// Returns the bytes of a meta event of `type` that contains `text`: 0xFF, the type, the length of the text and the
+// text.
 std::vector<uint8_t> MetaEvent(uint8_t type, const std::string& text);
 
-// Returns the bytes of a tempo event of `micros_per_quarter` microseconds per quarter note. The event holds only the
-// value's low 24 bits.
+// Returns the bytes of a tempo event of `micros_per_quarter` microseconds per quarter note. The event contains only the
+// low 24 bits of the value.
 std::vector<uint8_t> TempoEvent(uint32_t micros_per_quarter);
 
 // Builds the data of a track chunk from events in time order, with delta times in MIDI ticks.
@@ -81,28 +82,30 @@ public:
 
     void Meta(uint64_t tick, uint8_t type, const std::string& text);
 
-    // A tempo change. MIDI gives tempo in microseconds per quarter note.
+    // A tempo change to `bpm` quarter notes a minute. The event stores the tempo in microseconds per quarter note,
+    // rounded to the nearest and clamped to 1..0xFFFFFF.
     void Tempo(uint64_t tick, double bpm);
 
-    // Ends the track at `tick`, or at the last event's tick when that comes later.
+    // Ends the track at `tick`, or at the tick of the last event when that comes later.
     void End(uint64_t tick);
 
-    // Returns the track's data, without the chunk's ID and size.
+    // Returns the data of the track, without the ID and the size of the chunk.
     const std::vector<uint8_t>& Data() const;
 
     // Appends the track chunk: its ID, its size and its data.
     void AppendTo(std::vector<uint8_t>& out) const;
 
 private:
-    // Largest delta time that fits MIDI's four-byte variable-length encoding.
+    // The largest delta time that fits a variable-length quantity of four bytes.
     static constexpr uint32_t kMaxDelta = 0x0fffffff;
 
-    // Writes the delta from the previous event. Clamps a time before that event to the event's tick. A sequence that
-    // jumps back and then finishes can end before its loop-end marker. Splits oversized deltas with empty text events.
+    // Writes the delta from the previous event. Clamps a time before that event to the tick of the event. A sequence
+    // that jumps back and then finishes can end before its loop-end marker. Splits oversized deltas with empty text
+    // events.
     void Delta(uint64_t tick);
 
     std::vector<uint8_t> data_;
-    uint64_t last_ = 0; // the last event's MIDI tick
+    uint64_t last_ = 0; // the MIDI tick of the last event
 };
 
 } // namespace seqlib::midi

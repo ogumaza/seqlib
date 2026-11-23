@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -144,24 +145,25 @@ inline constexpr uint16_t kSrcPitchWheel = kPitchWheel | kBipolar;              
 inline constexpr uint16_t kSrcPitchWheelSensitivity = kPitchWheelSensitivity;       // 0x0010: RPN 0
 
 // The default modulator from CC10 to pan (section 8.4.6) with an amount of 500 tenths of a percent. The specification
-// gives it 1000. CC10 then covers the pan generator's range: from -50 % at 0 to nearly 50 % at 127. The specification
-// leaves the exact value at 127 open. Sections 8.4.6 and 9.5.3 map 127 to 127/128: 49.6 % at this amount. A linear map
-// with 64 at the centre gives 63/64: 49.2 %. The E-mu chips of Creative's Sound Blaster cards, FluidSynth, BASSMIDI and
-// most other SoundFont synthesizers play the default modulator at 500. In an instrument's global zone, this modulator
-// replaces the default one (section 9.5.1). A synthesizer that follows the specification then pans as those
-// synthesizers do. A CC10 modulator in a local zone replaces this one in that zone. Section 8.4.6 lists Initial
-// Attenuation as the default modulator's destination. The section's title and text give the pan.
+// sets an amount of 1000. CC10 then covers the range of the pan generator: from -50 % at 0 to nearly 50 % at 127. The
+// specification leaves the exact value at 127 open. Sections 8.4.6 and 9.5.3 map 127 to 127/128: 49.6 % at this amount.
+// A linear map with 64 at the centre maps it to 63/64: 49.2 %. The E-mu chips of Creative's Sound Blaster cards,
+// FluidSynth, BASSMIDI and most other SoundFont synthesizers play the default modulator at 500. In the global zone of
+// an instrument, this modulator replaces the default one (section 9.5.1). A synthesizer that follows the specification
+// then pans as those synthesizers do. A CC10 modulator in a local zone replaces this one in that zone. Section 8.4.6
+// lists Initial Attenuation as the destination of the default modulator. The title and the text of the section name the
+// pan.
 inline constexpr Modulator kCc10ToPan = {kSrcPan, kPan, 500, kNoController, kLinear};
 
-// The modulators that a global zone starts with. They turn velocity's filtering off, give the pitch wheel its full
-// range and give CC10 the pan range that most synthesizers give it. A zone's modulator replaces the default modulator
+// The modulators that a global zone starts with. They turn off the velocity filter, set the full range of the pitch
+// wheel and set the pan range of CC10 that most synthesizers use. A modulator of a zone replaces the default modulator
 // that has the same source, destination, amount source and transform.
-// - The first two set the default velocity-to-cutoff modulator's amount to 0, in the versions of SoundFont 2.01 and of
-//   FluidSynth. FluidSynth's version has a velocity switch as its amount source. Every velocity then plays with the
-//   same filter.
-// - The third replaces the default pitch wheel modulator. That one gives 12700 cents times the bend range / 128. A
-//   7-semitone bend set through RPN 0 comes out about 5.5 cents flat. This one follows FluidSynth: it gives 12800 cents
-//   and targets fineTune. The bend then covers the full range.
+// - The first two set the amount of the default velocity-to-cutoff modulator to 0, in the versions of SoundFont 2.01
+//   and of FluidSynth. The FluidSynth version has a velocity switch as its amount source. Every velocity then plays
+//   with the same filter.
+// - The third replaces the default pitch wheel modulator. The default one bends by 12700 cents times the bend range /
+//   128. A 7-semitone bend set through RPN 0 comes out about 5.5 cents flat. This one bends by 12800 cents times the
+//   bend range / 128, and targets fineTune. The bend then covers the full range.
 // - The fourth is kCc10ToPan.
 inline constexpr std::array<Modulator, 4> kGlobalZoneModulators = {{
     {kSrcVelocityLinearNegative, kInitialFilterFc, 0, 0},
@@ -170,8 +172,24 @@ inline constexpr std::array<Modulator, 4> kGlobalZoneModulators = {{
     kCc10ToPan,
 }};
 
-// kGlobalZoneModulators under the name that it had before it held kCc10ToPan. The name misleads: the set holds a pan
-// modulator too. Callers move to kGlobalZoneModulators. This name goes once none uses it.
+// A modulator that sets the amount of the default modulator from CC1 to vibLfoToPitch (section 8.4.4) to 0. The
+// default modulator adds 50 cents of vibrato with the mod wheel at its top. A zone uses kNoModWheelVibrato when the mod
+// wheel should add only the vibrato that the other modulators set.
+inline constexpr Modulator kNoModWheelVibrato = {kSrcModWheel, kVibLfoToPitch, 0, 0};
+
+// kGlobalZoneModulators and kNoModWheelVibrato: the global zone of an instrument whose mod wheel adds none of
+// SoundFont's default vibrato.
+inline constexpr std::array<Modulator, kGlobalZoneModulators.size() + 1> kGlobalZoneModulatorsNoModVibrato = []
+{
+    std::array<Modulator, kGlobalZoneModulators.size() + 1> modulators{};
+    std::copy(kGlobalZoneModulators.begin(), kGlobalZoneModulators.end(), modulators.begin());
+    modulators.back() = kNoModWheelVibrato;
+
+    return modulators;
+}();
+
+// kGlobalZoneModulators under the name that it had before it contained kCc10ToPan. The name misleads: the set contains
+// a pan modulator too. Callers move to kGlobalZoneModulators. This name is removed once no caller uses it.
 [[deprecated("use kGlobalZoneModulators")]] inline constexpr const std::array<Modulator, 4>& kNoVelocityFilterFullBend =
     kGlobalZoneModulators;
 
@@ -208,8 +226,8 @@ struct Sample
     std::vector<int16_t> data;
     uint32_t sample_rate = 44100;
     uint8_t original_key = 60;
-    uint32_t loop_start = 0; // relative to the sample's start
-    uint32_t loop_end = 0;   // relative to the sample's start
+    uint32_t loop_start = 0; // relative to the start of the sample
+    uint32_t loop_end = 0;   // relative to the start of the sample
     uint16_t link = 0;       // sample index of the other stereo channel
     uint16_t type = kMono;
 };

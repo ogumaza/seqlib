@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Golden tests for seqlib/wav.h. The expected files are fixed: a change to them is a change of seqlib's output. The
-// reader's tests build their files from the RIFF and WAVE specifications, and give the samples that those call for.
+// Golden tests for seqlib/wav.h. The expected files are fixed: a change to them changes the output of seqlib. The tests
+// of the reader build their files from the RIFF and WAVE specifications, and expect the samples that those call for.
 
 #include "seqlib/wav.h"
 
@@ -75,7 +75,7 @@ SEQLIB_TEST(wav, WavFiles)
     }
 }
 
-// One channel without a loop gives the mono file's bytes.
+// One channel without a loop gives the bytes of the mono file.
 SEQLIB_TEST(wav, OneChannel)
 {
     const std::vector<std::vector<int16_t>> kSamples = {{}, {0, 1, -1, 32767, -32768}, {1234}, Ramp(100, 655, -32768)};
@@ -90,8 +90,8 @@ SEQLIB_TEST(wav, OneChannel)
     }
 }
 
-// Two channels with a loop: interleaved samples, then a smpl chunk. The loop's end in the chunk is the last sample that
-// the loop plays. A sample lasts 31,250 ns at 32 kHz.
+// Two channels with a loop: interleaved samples, then a smpl chunk. The end of the loop in the chunk is the last sample
+// that the loop plays. A sample lasts 31,250 ns at 32 kHz.
 SEQLIB_TEST(wav, StereoLoop)
 {
     seqlib::Pcm pcm;
@@ -113,7 +113,7 @@ SEQLIB_TEST(wav, StereoLoop)
         0x12, 0x7a, 0x00, 0x00, 0x3c, 0x00, 0x00, 0x00, // 31,250 ns a sample, unity note 60
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // pitch fraction, SMPTE format
         0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, // SMPTE offset, one loop
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // no sampler data, the loop's identifier
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // no sampler data, the identifier of the loop
         0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, // forward, from sample 1
         0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // to sample 2, no fraction
         0x00, 0x00, 0x00, 0x00,                         // plays without end
@@ -124,7 +124,7 @@ SEQLIB_TEST(wav, StereoLoop)
     SEQLIB_CHECK(file == kExpected);
 }
 
-// Three channels take WAVE_FORMAT_EXTENSIBLE, with no speaker positions and the PCM subtype.
+// Three channels use WAVE_FORMAT_EXTENSIBLE, with no speaker positions and the PCM subtype.
 SEQLIB_TEST(wav, Extensible)
 {
     seqlib::Pcm pcm;
@@ -176,7 +176,7 @@ SEQLIB_TEST(wav, Refusals)
     SEQLIB_CHECK(!refused(whole_loop));
 }
 
-// Appends `value` to `out` in `bytes` little-endian bytes. Bytes past the value's eight are 0.
+// Appends `value` to `out` in `bytes` little-endian bytes. Bytes past the eight bytes of the value are 0.
 void Append(std::vector<uint8_t>& out, uint64_t value, std::size_t bytes)
 {
     for (std::size_t i = 0; i < bytes; i++)
@@ -185,8 +185,8 @@ void Append(std::vector<uint8_t>& out, uint64_t value, std::size_t bytes)
     }
 }
 
-// A RIFF WAVE file of `chunks`, each an ID and its data, with a pad byte after a chunk of odd size, and the RIFF
-// chunk's size that they give.
+// A RIFF WAVE file of `chunks`, each an ID and its data, with a pad byte after a chunk of odd size, and the size of the
+// RIFF chunk that they add up to.
 std::vector<uint8_t> Riff(const std::vector<std::pair<std::string, std::vector<uint8_t>>>& chunks)
 {
     std::vector<uint8_t> body = {'W', 'A', 'V', 'E'};
@@ -208,7 +208,7 @@ std::vector<uint8_t> Riff(const std::vector<std::pair<std::string, std::vector<u
     return file;
 }
 
-// The data of a fmt chunk: the format tag, the channels, the rate, the block's size and the bits per sample.
+// The data of a fmt chunk: the format tag, the channels, the rate, the size of a block and the bits per sample.
 std::vector<uint8_t> Format(uint16_t tag, uint16_t channels, uint32_t rate, uint16_t block, uint16_t bits)
 {
     std::vector<uint8_t> format;
@@ -222,7 +222,7 @@ std::vector<uint8_t> Format(uint16_t tag, uint16_t channels, uint32_t rate, uint
     return format;
 }
 
-// The data of a WAVE_FORMAT_EXTENSIBLE fmt chunk whose subtype's GUID starts with `subtype`.
+// The data of a WAVE_FORMAT_EXTENSIBLE fmt chunk whose subtype GUID starts with `subtype`.
 std::vector<uint8_t> Extensible(uint16_t subtype, uint16_t channels, uint32_t rate, uint16_t block, uint16_t bits)
 {
     std::vector<uint8_t> format = Format(0xFFFE, channels, rate, block, bits);
@@ -269,7 +269,7 @@ std::vector<uint8_t> Reals(const std::vector<Real>& values)
     return bytes;
 }
 
-// The one channel that `file` holds, or nothing when it holds several.
+// The one channel that `file` contains, or nothing when it contains several.
 std::vector<int16_t> Mono(const std::vector<uint8_t>& file)
 {
     const seqlib::WavContents contents = seqlib::ReadWav(file);
@@ -305,7 +305,7 @@ SEQLIB_TEST(wav, ReadWrittenFiles)
 
 // Samples of 8, 12, 24 and 32 bits, and of 32-bit and 64-bit floating point, become 16 bits. An 8-bit sample is
 // unsigned, and a deeper one rounds half up. Floating point scales by 32,768, rounds half away from zero and clamps.
-// The extensible form's subtypes give the same samples, channel by channel.
+// The subtypes of the extensible form give the same samples, channel by channel.
 SEQLIB_TEST(wav, ReadSampleFormats)
 {
     const std::vector<uint8_t> eight = Riff({{"fmt ", Format(1, 1, 8000, 1, 8)}, {"data", {0, 128, 255, 1}}});
@@ -342,8 +342,8 @@ SEQLIB_TEST(wav, ReadSampleFormats)
     SEQLIB_CHECK((Mono(extensible_float) == std::vector<int16_t>{-8192}));
 }
 
-// A sample whose 16-bit value isn't the file's value counts as inexact: a deeper PCM sample with low bits set, and a
-// floating-point sample that rounds, clamps or is NaN. 8-bit, 12-bit and 16-bit samples are exact.
+// A sample whose 16-bit value isn't the value in the file counts as inexact: a deeper PCM sample with low bits set, and
+// a floating-point sample that rounds, clamps or is NaN. 8-bit, 12-bit and 16-bit samples are exact.
 SEQLIB_TEST(wav, CountInexactSamples)
 {
     const std::vector<uint8_t> eight = Riff({{"fmt ", Format(1, 1, 8000, 1, 8)}, {"data", {0, 128, 255, 1}}});
@@ -366,9 +366,9 @@ SEQLIB_TEST(wav, CountInexactSamples)
     SEQLIB_CHECK(single_inexact == 4);
 }
 
-// The chunks end at the RIFF chunk's end or at the file's end. A size too small for the form type counts as unknown.
-// Other chunks are skipped, with their pad bytes, and only the first chunk of each kind counts. The last chunk can lack
-// its pad byte. A data chunk can be empty. Bytes that hold no whole frame stay out.
+// The chunks end at the end of the RIFF chunk or at the end of the file. A size too small for the form type counts as
+// unknown. Other chunks are skipped, with their pad bytes, and only the first chunk of each kind counts. The last chunk
+// may have no pad byte. A data chunk can be empty. Bytes that don't form a whole frame are dropped.
 SEQLIB_TEST(wav, ReadChunks)
 {
     const std::vector<uint8_t> file =
@@ -441,8 +441,8 @@ SEQLIB_TEST(wav, ReadRefusals)
     SEQLIB_CHECK(!refused(Riff({{"fmt ", Format(1, 1, 8000, 2, 16)}, {kCompleting, {}}, {"data", kData}})));
 }
 
-// The smpl chunk's first loop becomes the loop, with its type and plays. A loop past the samples stays out. A chunk
-// without loops gives none, and so does a chunk too short for its header or for its first loop.
+// The first loop of the smpl chunk becomes the loop, with its type and plays. A loop past the samples is ignored. A
+// chunk without loops gives none, and so does a chunk too short for its header or for its first loop.
 SEQLIB_TEST(wav, ReadLoops)
 {
     const auto read = [](const std::vector<uint8_t>& sampler)

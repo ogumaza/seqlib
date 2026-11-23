@@ -181,7 +181,7 @@ midi::Performance OneNotePerTrack(int tracks)
     return perf;
 }
 
-// A performance written as MIDI and read back: the file, the writer's report, and the MIDI ticks in a tick of the
+// A performance written as MIDI and read back: the file, the report of the writer, and the MIDI ticks in a tick of the
 // performance.
 struct Written
 {
@@ -202,8 +202,8 @@ Written WriteAndRead(const midi::Performance& perf, const midi::MidiOptions& opt
 
 SEQLIB_TEST(midi_writer, PartWithoutNotesSendsNothing)
 {
-    // Track 0's second part plays no note. On the first part's channel, the second part's settings would change the
-    // note that sounds there, and its sound off would cut that note.
+    // The second part of track 0 plays no note. On the channel of the first part, the settings of the second part would
+    // change the note that sounds there, and its sound off would cut that note.
     midi::Performance perf = OneNotePerTrack(1);
     midi::MidiReport expected_report;
     const std::vector<uint8_t> expected = midi::WriteMidi(perf, "Test", expected_report);
@@ -242,9 +242,9 @@ SEQLIB_TEST(midi_writer, DrumChannelGoesLast)
 
 SEQLIB_TEST(midi_writer, PartWithoutAChannelPlaysOnTheFirstPart)
 {
-    // Sixteen tracks take every channel, and the last track gets the drum channel. Track 0's second part plays a note
-    // but gets no channel. The note and the part's volume go to track 0's channel. Track 15's second part plays no
-    // note. That part's preset never reaches the drum channel.
+    // Sixteen tracks use every channel, and the last track gets the drum channel. The second part of track 0 plays a
+    // note but gets no channel. The note and the volume of the part go to the channel of track 0. The second part of
+    // track 15 plays no note. The preset of that part never reaches the drum channel.
     midi::Performance perf = OneNotePerTrack(16);
     const std::vector<midi::TrackEvent> kSecondPart = {
         {.tick = 48, .kind = EventKind::kVolume, .value = 40, .part = 1},
@@ -277,7 +277,7 @@ SEQLIB_TEST(midi_writer, PartWithoutAChannelPlaysOnTheFirstPart)
 SEQLIB_TEST(midi_writer, TempoOnTheLoopsFirstTickFollowsItsMarkers)
 {
     // A player that loops goes back to the event after the loopStart marker, or after CC111. A tempo change on the
-    // loop's first tick comes after both. Otherwise the player would skip it on the next pass.
+    // first tick of the loop comes after both. Otherwise the player would skip it on the next pass.
     for (const uint32_t start : {0u, 96u})
     {
         seqlib::testing::SetContext("a loop from tick " + std::to_string(start));
@@ -322,10 +322,10 @@ SEQLIB_TEST(midi_writer, TempoOnTheLoopsFirstTickFollowsItsMarkers)
 
 SEQLIB_TEST(midi_writer, EventsBeforeAMarkerStayBeforeIt)
 {
-    // Two notes end on the tick before a loop marker, in a frame that starts on the marker's MIDI tick, or just before
-    // it and rounds there. A player that loops at the marker could skip a note-off on the marker's tick, and the note
-    // would hang. Each note-off goes one MIDI tick before the marker, in either timing. The notes that start on the
-    // markers' ticks stay there.
+    // Two notes end on the tick before a loop marker, in a frame that starts on the MIDI tick of the marker, or just
+    // before it and rounds there. A player that loops at the marker could skip a note-off on the tick of the marker,
+    // and the note would hang. Each note-off goes one MIDI tick before the marker, in either timing. The notes that
+    // start on the ticks of the markers stay there.
     for (const midi::FrameTiming timing : {midi::FrameTiming::kNotAfterTick, midi::FrameTiming::kFrameStart})
     {
         seqlib::testing::SetContext(timing == midi::FrameTiming::kNotAfterTick ? "frames not after their ticks"

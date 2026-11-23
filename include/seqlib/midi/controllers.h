@@ -33,7 +33,7 @@ constexpr int kNrpnMsb = 99;
 constexpr int kRpnLsb = 100;
 constexpr int kRpnMsb = 101;
 
-// The loop's start in RPG Maker's players. The MIDI specification leaves controller 111 undefined.
+// The loop start that the RPG Maker players read. The MIDI specification leaves controller 111 undefined.
 constexpr int kLoopStart = 111;
 
 constexpr int kAllSoundOff = 120;

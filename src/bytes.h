@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// The byte helpers of seqlib's sources: loads and appends of 16-bit and 32-bit values, big-endian for Standard MIDI
+// The byte helpers of the seqlib sources: loads and appends of 16-bit and 32-bit values, big-endian for Standard MIDI
 // Files and little-endian for RIFF files, and appends of four-character codes. The header is private and isn't
 // installed.
 
@@ -62,7 +62,7 @@ inline void AppendLe32(std::vector<uint8_t>& out, uint32_t v)
     AppendLe16(out, static_cast<uint16_t>(v >> 16));
 }
 
-// Appends the four characters at `id`, such as a RIFF chunk's ID.
+// Appends the four characters at `id`, such as the ID of a RIFF chunk.
 inline void AppendFourcc(std::vector<uint8_t>& out, const char* id)
 {
     out.insert(out.end(), id, id + 4);

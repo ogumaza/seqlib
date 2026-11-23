@@ -24,6 +24,7 @@ namespace
 
 using detail::kLoopPadding;
 using detail::kMinLoop;
+using detail::kNameSize;
 using detail::kZeroPoints;
 using detail::LoadLe16;
 using detail::LoadLe32;
@@ -35,7 +36,7 @@ constexpr std::pair<const char*, std::size_t> kRecordSizes[] = {
     {"shdr", kSampleHeaderSize},
 };
 
-// Where a preset header (phdr) holds the preset's program and bank.
+// The offsets of the program and the bank in a preset header (phdr).
 constexpr std::size_t kProgramOffset = 20;
 constexpr std::size_t kBankOffset = 22;
 
@@ -43,8 +44,8 @@ constexpr std::size_t kBankOffset = 22;
 constexpr uint32_t kMinRate = 400;
 constexpr uint32_t kMaxRate = 200000;
 
-// The fields of a sample header (shdr) record after its name: where the sample and its loop lie among the smpl chunk's
-// points, its rate, the other sample of a stereo pair, and its type.
+// The fields of a sample header (shdr) record after its name: where the sample and its loop are among the points of the
+// smpl chunk, its rate, the other sample of a stereo pair, and its type.
 struct SampleHeader
 {
     uint32_t start = 0;
@@ -76,10 +77,10 @@ std::string Id(std::span<const uint8_t> d, std::size_t o)
     return std::string(reinterpret_cast<const char*>(d.data() + o), 4);
 }
 
-// The sub-chunks of each list, by the list's type and the sub-chunk's ID.
+// The sub-chunks of each list, by the type of the list and the ID of the sub-chunk.
 using Lists = std::map<std::string, std::map<std::string, std::span<const uint8_t>>>;
 
-// Reads the lists of `d`. Throws ReadError for the RIFF header, for a chunk that runs past the end of its list or of
+// Reads the lists of `d`. Throws ReadError for a bad RIFF header, for a chunk that runs past the end of its list or of
 // the data, and for a list whose sub-chunks don't end where it ends. A top-level chunk that isn't a LIST adds a line to
 // `problems`, or throws ReadError if `problems` is null.
 Lists ReadLists(std::span<const uint8_t> d, std::vector<std::string>* problems)
@@ -120,7 +121,7 @@ Lists ReadLists(std::span<const uint8_t> d, std::vector<std::string>* problems)
             continue;
         }
 
-        // Read the list's sub-chunks. Each one of odd size has a byte of padding after it.
+        // Read the sub-chunks of the list. Each one of odd size has a byte of padding after it.
         std::map<std::string, std::span<const uint8_t>>& list = lists[Id(d, off + 8)];
         std::size_t sub = off + 12;
         while (sub < end)
@@ -145,18 +146,16 @@ Lists ReadLists(std::span<const uint8_t> d, std::vector<std::string>* problems)
     return lists;
 }
 
-// The records of the presets' zones or of the instruments' zones: the headers, and where in a header the index of its
-// first bag is, the bags, the generators, the generator that ends each zone but a global one, the chunk whose records
-// that generator indexes, and what the messages call a header.
+// The records of the preset zones or of the instrument zones.
 struct ZoneRecords
 {
-    const char* headers;
-    std::size_t first_bag;
-    const char* bags;
-    const char* generators;
-    uint16_t last;
-    const char* targets;
-    const char* what;
+    const char* headers;    // the chunk of the headers
+    std::size_t first_bag;  // the offset in a header of the index of its first bag
+    const char* bags;       // the chunk of the bags
+    const char* generators; // the chunk of the generators
+    uint16_t last;          // the generator that ends each zone but a global one
+    const char* targets;    // the chunk whose records that generator indexes
+    const char* what;       // what the messages call a header
 };
 
 constexpr ZoneRecords kPresetZones = {"phdr", 24, "pbag", "pgen", kInstrument, "inst", "preset"};
@@ -252,11 +251,11 @@ private:
         return chunk.data() + index * size;
     }
 
-    // Returns the 20-byte name at the start of record `index`, up to its first zero byte.
+    // Returns the name at the start of record `index`, up to its first zero byte.
     std::string Name(const std::string& chunk, std::size_t index) const
     {
         const char* p = reinterpret_cast<const char*>(At(chunk, index));
-        return std::string(p, std::find(p, p + 20, '\0'));
+        return std::string(p, std::find(p, p + kNameSize, '\0'));
     }
 
     void CheckTerminals()
@@ -322,8 +321,8 @@ private:
         }
     }
 
-    // Checks the order of a zone's generators, given as operators and amounts, and the index that the zone ends with.
-    // Only a header's first zone can be global, without that index.
+    // Checks the order of the generators of a zone, given as operators and amounts, and the index that the zone ends
+    // with. Only the first zone of a header can be global, without that index.
     void CheckZone(const ZoneRecords& records, const std::vector<std::pair<uint16_t, uint16_t>>& generators, bool first,
                    const std::string& zone)
     {
@@ -353,7 +352,7 @@ private:
                 problems_.push_back(zone + ": generator " + std::to_string(records.last) + " isn't last");
             }
 
-            // The last record of the targets' chunk is the terminal record. No zone may name it.
+            // The last record of the target chunk is the terminal record. No zone may name it.
             const uint16_t target = generators[last].second;
             if (target >= Count(records.targets) - 1)
             {
@@ -416,6 +415,7 @@ private:
             {
                 problems_.push_back(sample + ": type " + std::to_string(s.type));
             }
+
             if (s.rate < kMinRate || s.rate > kMaxRate)
             {
                 problems_.push_back(sample + ": rate " + std::to_string(s.rate));
@@ -424,7 +424,7 @@ private:
     }
 
     // Returns true if the stereo sample `i`, whose header is `header`, links to one of the first `samples` samples, and
-    // that sample links back to sample `i` with the other side's type.
+    // that sample links back to sample `i` with the type of the other side.
     bool LinksBack(std::size_t i, const SampleHeader& header, std::size_t samples) const
     {
         if (header.link >= samples)
@@ -449,7 +449,7 @@ private:
         return std::all_of(zero.begin(), zero.end(), [](uint8_t b) { return b == 0; });
     }
 
-    // Checks the 8/32/8 rule on each looping zone's sample: 8 points before the loop, 32 in it and 8 after it.
+    // Checks the 8/32/8 rule on the sample of each looping zone: 8 points before the loop, 32 in it and 8 after it.
     void CheckLoopPadding()
     {
         for (std::size_t i = 0; i + 1 < Count("inst"); i++)
@@ -470,7 +470,8 @@ private:
                     continue;
                 }
 
-                // The points before and after the loop, and the loop's length. A broken header can make them negative.
+                // The points before and after the loop, and the length of the loop. A broken header can make them
+                // negative.
                 const SampleHeader s = ReadSampleHeader(At("shdr", gens[kSampleId]));
                 const int64_t before = int64_t{s.loop_start} - s.start;
                 const int64_t after = int64_t{s.end} - s.loop_end;
@@ -535,6 +536,22 @@ std::map<uint16_t, uint16_t> Records::ZoneGens(std::size_t zone) const
     }
 
     return gens;
+}
+
+std::vector<Modulator> Records::ZoneModulators(std::size_t zone) const
+{
+    std::vector<Modulator> modulators;
+    const uint16_t first = LoadLe16(Record("ibag", kBagSize, zone) + 2);
+    const uint16_t last = LoadLe16(Record("ibag", kBagSize, zone + 1) + 2);
+    for (uint16_t m = first; m < last; m++)
+    {
+        const uint8_t* modulator = Record("imod", kModulatorSize, m);
+        modulators.push_back({LoadLe16(modulator), LoadLe16(modulator + 2),
+                              static_cast<int16_t>(LoadLe16(modulator + 4)), LoadLe16(modulator + 6),
+                              LoadLe16(modulator + 8)});
+    }
+
+    return modulators;
 }
 
 Records Read(std::span<const uint8_t> data)

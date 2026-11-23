@@ -22,6 +22,8 @@ namespace
 using seqlib::midi::ClampNoteOffs;
 using seqlib::midi::ControlKind;
 using seqlib::midi::CutAt;
+using seqlib::midi::EndAt;
+using seqlib::midi::EndPassAt;
 using seqlib::midi::EventKind;
 using seqlib::midi::IsSetting;
 using seqlib::midi::PartSwitch;
@@ -29,11 +31,12 @@ using seqlib::midi::Performance;
 using seqlib::midi::PresetIndex;
 using seqlib::midi::Recorder;
 using seqlib::midi::RecorderOptions;
+using seqlib::midi::StartsNote;
 using seqlib::midi::TrackEvent;
 using seqlib::midi::TrackOutput;
 
-// Settings before every event but a sound off, replacing only in the run of settings before them, dropping a part's
-// values at a switch, frames before tick 0, and a pitch tolerance.
+// Settings before every event but a sound off, replacing only in the run of settings before them, dropping the values
+// of a part at a switch, frames before tick 0, and a pitch tolerance.
 RecorderOptions FirstOptions()
 {
     RecorderOptions options;
@@ -43,8 +46,8 @@ RecorderOptions FirstOptions()
     return options;
 }
 
-// Settings before notes and presets, replacing anywhere in the tick, sending the old part's values again at a switch,
-// frames from tick 0, and every change of pitch.
+// Settings before notes and presets, replacing anywhere in the tick, sending the values of the old part again at a
+// switch, frames from tick 0, and every change of pitch.
 RecorderOptions SecondOptions()
 {
     RecorderOptions options;
@@ -115,8 +118,8 @@ Performance SettingsAfterNotes(const RecorderOptions& options)
 
 SEQLIB_TEST(midi_recorder, SettingsBeforeAllEvents)
 {
-    // A setting goes before the note-ons and presets at the end of its tick. The setting replaces the tick's earlier
-    // value.
+    // A setting goes before the note-ons and presets at the end of its tick. The setting replaces the earlier value in
+    // the tick.
     const std::vector<TrackEvent> kTick0 = {
         {.tick = 0, .kind = EventKind::kVolume, .value = 90},
         {.tick = 0, .kind = EventKind::kPan, .value = 64},
@@ -169,7 +172,7 @@ SEQLIB_TEST(midi_recorder, ReplaceAnywhereInTick)
     const TrackEvent kNoteOnEvent = {.kind = EventKind::kNoteOn, .key = 50, .value = 60, .note = 1};
     const TrackEvent kNoteOffEvent = {.kind = EventKind::kNoteOff, .key = 50, .note = 1};
 
-    // True: the earlier value goes, past the sound off and the note.
+    // True: the setting replaces the earlier value, past the sound off and the note.
     for (const bool before_all : {true, false})
     {
         const Performance perf = Barriers(before_all, true);
@@ -177,7 +180,7 @@ SEQLIB_TEST(midi_recorder, ReplaceAnywhereInTick)
         CheckEvents(perf.tracks[1], {kVolume90, kNoteOnEvent, kNoteOffEvent});
     }
 
-    // False: a setting in the tick's last run of settings is replaced. One before a sound off or a note isn't. A
+    // False: a setting in the last run of settings of the tick is replaced. One before a sound off or a note isn't. A
     // setting that goes before every event but a sound off joins the run before the note.
     Performance perf = Barriers(true, false);
     CheckEvents(perf.tracks[0], {kVolume100, kSoundOffEvent, kVolume90});
@@ -286,13 +289,14 @@ SEQLIB_TEST(midi_recorder, ResendOnSwitch)
     };
     const std::vector<PartSwitch> kExpectedSwitches = {{1, 0, 1}, {2, 0, 0}};
 
-    // False: part 1's values are dropped. The track's same values go out there again. The switch back sends nothing.
+    // False: the values of part 1 are dropped. The same values of the track are sent there again. The switch back sends
+    // nothing.
     std::vector<PartSwitch> switches;
     CheckEvents(SwitchParts(FirstOptions(), switches).tracks[0], kFirstTicks);
     SEQLIB_CHECK(switches == kExpectedSwitches);
 
-    // True: part 1 is sent part 0's values at once. The pan changes. The same values don't go out again. The switch
-    // back sends part 1's values to part 0.
+    // True: part 1 is sent the values of part 0 at once. The pan changes. The same values aren't sent again. The switch
+    // back sends the values of part 1 to part 0.
     std::vector<TrackEvent> expected = kFirstTicks;
     expected.push_back({.tick = 2, .kind = EventKind::kVolume, .value = 100});
     expected.push_back({.tick = 2, .kind = EventKind::kPan, .value = 40});
@@ -354,8 +358,8 @@ Performance Bends(const RecorderOptions& options)
 
 SEQLIB_TEST(midi_recorder, BendWithAfter)
 {
-    // A pitch between ticks comes `after` its tick. A pitch at a tick replaces the tick's earlier pitch, before the
-    // note.
+    // A pitch between ticks comes `after` its tick. A pitch at a tick replaces the earlier pitch of the tick, before
+    // the note.
     std::vector<TrackEvent> expected = {
         {.tick = 0, .kind = EventKind::kPitch, .semitones = 1.0f},
         {.tick = 0, .kind = EventKind::kPitch, .semitones = 1.5f, .after = 0.5},
@@ -371,7 +375,7 @@ SEQLIB_TEST(midi_recorder, BendWithAfter)
     CheckEvents(Bends(SecondOptions()).tracks[0], expected);
 }
 
-// A part's pitch after the track has left it, and the pitch of a part after a switch.
+// The pitch of a part after the track has left it, and the pitch of a part after a switch.
 Performance PartPitches(const RecorderOptions& options)
 {
     Recording r(options);
@@ -403,13 +407,13 @@ SEQLIB_TEST(midi_recorder, PartPitch)
     const TrackEvent kPan0 = {.tick = 2, .kind = EventKind::kPan, .value = 64};
     const TrackEvent kPan1 = {.tick = 2, .kind = EventKind::kPan, .value = 64, .part = 1};
 
-    // Dropped at the switch, the new part's pitch goes out at 0. So does its pan.
+    // Dropped at the switch, the pitch of the new part is sent at 0. So is its pan.
     Performance perf = PartPitches(FirstOptions());
     CheckEvents(perf.tracks[0], {kPitch3, kNoteOnEvent, kPitch2, kPitch0, kPitch2Point5});
     CheckEvents(perf.tracks[2], {kPan0, {.tick = 2, .kind = EventKind::kPitch, .semitones = 0.0f, .part = 1}, kPan1});
 
-    // Sent again at the switch, part 0's pitch of 3 takes part 1 to 3. The return to 0 replaces it. A part without a
-    // pitch sends none.
+    // Sent again at the switch, the pitch of 3 on part 0 moves part 1 to 3. The return to 0 replaces it. A part without
+    // a pitch sends none.
     perf = PartPitches(SecondOptions());
     CheckEvents(perf.tracks[0], {kPitch3, kNoteOnEvent, kPitch0, kPitch2, kPitch2Point5});
     CheckEvents(perf.tracks[2], {kPan0, kPan1});
@@ -422,8 +426,8 @@ SEQLIB_TEST(midi_recorder, Emit)
     TrackOutput& out = r.outputs[5];
     out.part = 2;
 
-    // An event takes the tick, and the part given or else the part of the track's new notes. A setting at the tick goes
-    // before the note. A setting with `after` goes at the end.
+    // An event gets the tick, and the part given or else the part of the new notes of the track. A setting at the tick
+    // goes before the note. A setting with `after` goes at the end.
     rec.Emit(r.perf, out, 7, {.kind = EventKind::kNoteOn, .key = 1, .value = 2, .note = 9});
     rec.Emit(r.perf, out, 7, {.kind = EventKind::kReverb, .value = 4}, 1);
     rec.Emit(r.perf, out, 7, {.kind = EventKind::kChorus, .value = 3, .after = 0.25});
@@ -513,8 +517,8 @@ SEQLIB_TEST(midi_recorder, SetTempo)
 
 SEQLIB_TEST(midi_recorder, FrameTicksFromZero)
 {
-    // Two ticks in a frame that starts before the first tick's time, two ticks at one time, and a frame after the last
-    // tick.
+    // Two ticks in a frame that starts before the time of the first tick, two ticks at one time, and a frame after the
+    // last tick.
     const std::vector<double> kTimes = {10.0, 12.0, 20.0, 35.0, 35.0, 50.0};
     const double kStarts[] = {4.0, 4.0, 18.0, 33.0, 33.0, 52.0};
 
@@ -538,8 +542,8 @@ SEQLIB_TEST(midi_recorder, FrameTicksFromZero)
 
 SEQLIB_TEST(midi_recorder, CutAtNoteIdZero)
 {
-    // A note-on that Emit records with id 0 is no note. After the end tick, it goes, and the track's other events of
-    // note 0 stay.
+    // A note-on that Emit records with id 0 is no note. After the end tick, it is left out, and the other events of
+    // note 0 on the track stay.
     Recording r(SecondOptions());
     Recorder& rec = r.recorder;
     rec.SendSetting(r.perf, r.outputs[0], 1, EventKind::kVolume, 70);
@@ -574,6 +578,78 @@ SEQLIB_TEST(midi_recorder, CutAtAndClampNoteOffs)
                                    {.tick = 3, .kind = EventKind::kNoteOff, .key = 60, .note = 1}});
     CheckEvents(r.perf.tracks[1], {{.tick = 2, .kind = EventKind::kNoteOn, .key = 62, .value = 100, .note = 2},
                                    {.tick = 3, .kind = EventKind::kNoteOff, .key = 62, .note = 2}});
+}
+
+SEQLIB_TEST(midi_recorder, StartsNote)
+{
+    // A note on track 1 from tick 2 to 5, a later setting, and a note-on with id 0 on track 2 at tick 7.
+    Recording r(SecondOptions());
+    Recorder& rec = r.recorder;
+    const uint32_t a = rec.NoteOn(r.perf, r.outputs[1], 2, 60, 100);
+    rec.NoteOff(r.perf, 1, 5, 0, 60, a);
+    rec.SendSetting(r.perf, r.outputs[0], 6, EventKind::kVolume, 70);
+    Performance with_id_zero = r.perf;
+    rec.Emit(with_id_zero, r.outputs[2], 7, {.kind = EventKind::kNoteOn, .key = 64, .value = 100});
+
+    SEQLIB_CHECK(!StartsNote(Performance{}, 0));
+    SEQLIB_CHECK(StartsNote(r.perf, 0));
+    SEQLIB_CHECK(StartsNote(r.perf, 2));
+    SEQLIB_CHECK(!StartsNote(r.perf, 3));
+    SEQLIB_CHECK(!StartsNote(r.perf, 5));
+    SEQLIB_CHECK(StartsNote(with_id_zero, 7));
+    SEQLIB_CHECK(!StartsNote(with_id_zero, 8));
+}
+
+// The note that starts at the end in AcrossTheEnd.
+constexpr uint32_t kNoteAtTheEnd = 2;
+
+// The notes and settings of the tests of an end at tick 4: a note across the end with a note-off after it, a note at
+// the end (kNoteAtTheEnd), and settings at and after it.
+Performance AcrossTheEnd()
+{
+    Recording r(SecondOptions());
+    Recorder& rec = r.recorder;
+    const uint32_t a = rec.NoteOn(r.perf, r.outputs[0], 1, 60, 100);
+    rec.SendSetting(r.perf, r.outputs[1], 4, EventKind::kVolume, 70);
+    const uint32_t b = rec.NoteOn(r.perf, r.outputs[1], 4, 62, 100);
+    rec.SendSetting(r.perf, r.outputs[1], 5, EventKind::kPan, 30);
+    rec.NoteOff(r.perf, 1, 6, 0, 62, b);
+    rec.NoteOff(r.perf, 0, 7, 0, 60, a);
+
+    return r.perf;
+}
+
+SEQLIB_TEST(midi_recorder, EndPassAt)
+{
+    // AcrossTheEnd, with tempo changes before and after the end.
+    Performance perf = AcrossTheEnd();
+    perf.tempo = {{.tick = 0, .bpm = 120.0}, {.tick = 5, .bpm = 90.0}};
+    perf.end_tick = 9;
+
+    const std::set<uint32_t> cut = EndPassAt(perf, 4);
+
+    SEQLIB_CHECK((cut == std::set<uint32_t>{kNoteAtTheEnd}));
+    CheckEvents(perf.tracks[0], {{.tick = 1, .kind = EventKind::kNoteOn, .key = 60, .value = 100, .note = 1},
+                                 {.tick = 4, .kind = EventKind::kNoteOff, .key = 60, .note = 1}});
+    CheckEvents(perf.tracks[1], {{.tick = 4, .kind = EventKind::kVolume, .value = 70}});
+    SEQLIB_CHECK_EQ(perf.tempo.size(), 2u);
+    SEQLIB_CHECK_EQ(perf.end_tick, 9u);
+}
+
+SEQLIB_TEST(midi_recorder, EndAt)
+{
+    // AcrossTheEnd, with tempo changes before, at and after the end.
+    Performance perf = AcrossTheEnd();
+    perf.tempo = {{.tick = 0, .bpm = 120.0}, {.tick = 4, .bpm = 100.0}, {.tick = 5, .bpm = 90.0}};
+
+    EndAt(perf, 4);
+
+    CheckEvents(perf.tracks[0], {{.tick = 1, .kind = EventKind::kNoteOn, .key = 60, .value = 100, .note = 1},
+                                 {.tick = 4, .kind = EventKind::kNoteOff, .key = 60, .note = 1}});
+    CheckEvents(perf.tracks[1], {{.tick = 4, .kind = EventKind::kVolume, .value = 70}});
+    SEQLIB_CHECK_EQ(perf.tempo.size(), 2u);
+    SEQLIB_CHECK_EQ(perf.tempo.back().tick, 4u);
+    SEQLIB_CHECK_EQ(perf.end_tick, 0u);
 }
 
 SEQLIB_TEST(midi_recorder, Levels)

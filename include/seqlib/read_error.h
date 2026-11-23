@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// The error that seqlib's readers throw for data they can't read.
+// The error that the seqlib readers throw for data they can't read.
 
 #pragma once
 
@@ -11,7 +11,7 @@
 namespace seqlib
 {
 
-// Malformed data: the offset in the data where reading stopped, and the reason. what() gives both.
+// Malformed data: the offset in the data where reading stopped, and the reason. what() returns both.
 class ReadError : public std::runtime_error
 {
 public:

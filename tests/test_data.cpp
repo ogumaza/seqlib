@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// The tests' data (see test_data.h).
+// The data of the tests (see test_data.h).
 
 #include "test_data.h"
 

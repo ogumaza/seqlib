@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // Golden tests for seqlib/file_name.h. Each case gives the name with the default rules and with kOtherRules. The
-// expected names are fixed: a change to them is a change of seqlib's output.
+// expected names are fixed: a change to them changes the output of seqlib.
 
 #include "seqlib/file_name.h"
 
@@ -16,7 +16,7 @@ namespace
 struct NameCase
 {
     const char* name;
-    std::size_t size; // the name can hold a NUL
+    std::size_t size; // the name can contain a NUL
     const char* with_defaults;
     const char* with_other_rules;
 };

@@ -31,13 +31,14 @@ std::size_t Utf8Length(const std::string& name, std::size_t i)
     {
         return k < name.size() ? static_cast<unsigned char>(name[k]) : 0;
     };
+
     const unsigned lead = byte(i);
     if (lead < 0x80)
     {
         return 1;
     }
 
-    // The character's length, and the range of its second byte, from its first byte.
+    // The length of the character, and the range of its second byte, from its first byte.
     std::size_t length = 0;
     unsigned low = 0x80;
     unsigned high = 0xbf;

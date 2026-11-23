@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// A sequence's SFZ files (see track_file.h).
+// The SFZ files of a sequence (see track_file.h).
 
 #include "seqlib/sfz/track_file.h"
 
@@ -15,13 +15,13 @@ namespace seqlib::sfz
 namespace
 {
 
-// The name of track `t`: the MIDI track's name with `track_names`, where it has one, and otherwise "Track <t>".
+// The name of track `t`: the name of the MIDI track with `track_names`, where it has one, and otherwise "Track <t>".
 std::string TrackName(const midi::Performance& perf, int t, bool track_names)
 {
-    return track_names ? detail::TrackName(perf, t) : detail::DefaultTrackName(t);
+    return track_names ? detail::TrackName(perf, t) : midi::DefaultTrackName(t);
 }
 
-// Writes track `t`'s SFZ file.
+// Returns the SFZ file of track `t`.
 std::string TrackFile(const midi::Performance& perf, int t, int bend_range, const TrackFileOptions& options,
                       const TrackText& text)
 {
@@ -83,7 +83,7 @@ std::string GlobalHeader(int bend_range)
 
     // CC7, CC10 and CC11 take effect at once. sfizz would otherwise smooth them over 10 ms, from CC7 100 at first. A
     // note whose track sets its volume or pan in the tick the note starts would then begin at the old value. Curve 4
-    // squares CC7 and CC11: General MIDI's volume curve, 40 log10(value / 127) dB.
+    // squares CC7 and CC11: the General MIDI volume curve, 40 log10(value / 127) dB.
     s += "pan_oncc10=100 pan_curvecc10=" + std::to_string(kPanCurve) + " pan_smoothcc10=0\n";
     s += "amplitude_oncc7=100 amplitude_curvecc7=4 amplitude_smoothcc7=0 amplitude_oncc11=100 amplitude_curvecc11=4 "
          "amplitude_smoothcc11=0\n";

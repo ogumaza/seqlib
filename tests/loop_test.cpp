@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Golden tests for seqlib/loop.h. The expected results are each channel's length and its FNV-1a hash. They're fixed: a
-// change to them is a change of seqlib's output.
+// Golden tests for seqlib/loop.h. The expected results are the length of each channel and its FNV-1a hash. They're
+// fixed: a change to them changes the output of seqlib.
 
 #include "seqlib/loop.h"
 
@@ -325,6 +325,41 @@ SEQLIB_TEST(loop, ShortLoopUnrollsToTheMinimums)
     const std::vector<int16_t> kExpected = {10, 20, 30, 20, 30, 20, 30, 20, 30, 20, 30, 20, 30, 20};
     SEQLIB_CHECK(w.loop && w.loop_start == 5 && w.loop_end == 11);
     SEQLIB_CHECK(w.channels.size() == 1 && w.channels[0] == kExpected);
+}
+
+// The expected crossfades are 4 ms of the rate, rounded up to a whole sample.
+SEQLIB_TEST(loop, SfzLoopCrossfadeIsFourMillisecondsRoundedUp)
+{
+    struct RateCase
+    {
+        uint32_t rate;
+        uint32_t samples;
+    };
+
+    const RateCase kCases[] = {
+        {0, 0}, {1, 1}, {250, 1}, {251, 2}, {11025, 45}, {22050, 89}, {32000, 128}, {44100, 177},
+    };
+    for (const RateCase& c : kCases)
+    {
+        seqlib::testing::SetContext(std::to_string(c.rate));
+        SEQLIB_CHECK(seqlib::SfzLoopCrossfade(c.rate) == c.samples);
+    }
+}
+
+SEQLIB_TEST(loop, SfzLoopCrossfadeOfAFloatRate)
+{
+    for (uint32_t rate = 0; rate <= 96000; rate++)
+    {
+        if (seqlib::SfzLoopCrossfade(static_cast<float>(rate)) != seqlib::SfzLoopCrossfade(rate))
+        {
+            seqlib::testing::SetContext(std::to_string(rate));
+            SEQLIB_CHECK(false);
+            break;
+        }
+    }
+
+    // 4 ms of 32000.1 Hz is 128.0004 samples. The float form gives 128.
+    SEQLIB_CHECK(seqlib::SfzLoopCrossfade(32000.1f) == 128);
 }
 
 } // namespace

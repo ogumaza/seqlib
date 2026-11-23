@@ -2,6 +2,7 @@
 
 // Tests of seqlib/midi/reader.h, on files built here.
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -22,7 +23,7 @@ namespace midi = seqlib::midi;
 // A track whose first delta time has five bytes. A variable-length quantity has at most four.
 const std::vector<uint8_t> kLongDelta = {0x81, 0x81, 0x81, 0x81, 0x00, 0xff, 0x2f, 0x00};
 
-// Returns a file of format 1 whose track chunks hold `tracks`, timed in 1/480 of a quarter note.
+// Returns a file of format 1 whose track chunks contain `tracks`, timed in 1/480 of a quarter note.
 std::vector<uint8_t> MidiFile(const std::vector<std::vector<uint8_t>>& tracks)
 {
     const auto count = static_cast<uint16_t>(tracks.size());
@@ -103,6 +104,50 @@ SEQLIB_TEST(midi_reader, PairsNotesEarliestFirst)
     SEQLIB_CHECK(notes[2].velocity == 0x20 && notes[2].on == 10 && notes[2].off == 30);
 }
 
+// By the MIDI 1.0 specification, 8n is a note-off and 9n a note-on, and a note-on of velocity 0 is a note-off.
+SEQLIB_TEST(midi_reader, AsNoteEventDecodesNoteOnsAndNoteOffs)
+{
+    const std::vector<uint8_t> kNoteOn = {0x93, 0x3c, 0x64};
+    const std::vector<uint8_t> kZeroVelocity = {0x9f, 0x40, 0x00};
+    const std::vector<uint8_t> kNoteOff = {0x82, 0x41, 0x40};
+    const std::vector<uint8_t> kControl = {0xb0, 0x07, 0x64};
+    const std::vector<uint8_t> kEnd = {0xff, 0x2f, 0x00};
+    const std::vector<uint8_t> kShort = {0x93, 0x3c};
+
+    const std::optional<midi::NoteEvent> on = midi::AsNoteEvent(kNoteOn);
+    const std::optional<midi::NoteEvent> zero = midi::AsNoteEvent(kZeroVelocity);
+    const std::optional<midi::NoteEvent> off = midi::AsNoteEvent(kNoteOff);
+
+    SEQLIB_CHECK(on && on->on && on->channel == 3 && on->key == 60 && on->velocity == 100);
+    SEQLIB_CHECK(zero && !zero->on && zero->channel == 15 && zero->key == 64 && zero->velocity == 0);
+    SEQLIB_CHECK(off && !off->on && off->channel == 2 && off->key == 65 && off->velocity == 64);
+    SEQLIB_CHECK(!midi::AsNoteEvent(kControl));
+    SEQLIB_CHECK(!midi::AsNoteEvent(kEnd));
+    SEQLIB_CHECK(!midi::AsNoteEvent(kShort));
+}
+
+// A variable-length number has seven bits a byte, the highest first, and a top bit set in each byte but the last.
+SEQLIB_TEST(midi_reader, ReadVlqReadsUpToFourBytes)
+{
+    const std::vector<uint8_t> kData = {0x00, 0x7f, 0x81, 0x00, 0xff, 0xff, 0xff, 0x7f, 0x81};
+    const std::vector<uint8_t> kFiveBytes = {0x81, 0x80, 0x80, 0x80, 0x00};
+
+    std::size_t at = 0;
+    const std::optional<uint32_t> zero = midi::ReadVlq(kData, at);
+    const std::optional<uint32_t> one_byte = midi::ReadVlq(kData, at);
+    const std::optional<uint32_t> two_bytes = midi::ReadVlq(kData, at);
+    const std::optional<uint32_t> largest = midi::ReadVlq(kData, at);
+    const std::size_t at_last = at;
+    const std::optional<uint32_t> past_end = midi::ReadVlq(kData, at);
+    std::size_t at_long = 0;
+    const std::optional<uint32_t> too_long = midi::ReadVlq(kFiveBytes, at_long);
+
+    SEQLIB_CHECK(zero == 0u && one_byte == 0x7fu && two_bytes == 0x80u && largest == 0x0fffffffu);
+    SEQLIB_CHECK_EQ(at_last, 8);
+    SEQLIB_CHECK(!past_end);
+    SEQLIB_CHECK(!too_long);
+}
+
 SEQLIB_TEST(midi_reader, FindsNamesMarkersAndBends)
 {
     const midi::File file = midi::Read(MidiFile({LeadTrack(), WrittenTrack()}));
@@ -133,7 +178,7 @@ SEQLIB_TEST(midi_reader, FindsEventsInOrderOfTick)
     SEQLIB_CHECK(found[2].tick == 10 && found[2].bytes == std::vector<uint8_t>({0xb0, 0x0a, 0x40}));
 }
 
-// A meta event's data follows its type and its length, a variable-length quantity of one or more bytes.
+// The data of a meta event follows its type and its length, a variable-length quantity of one or more bytes.
 SEQLIB_TEST(midi_reader, MetaDataFollowsTheTypeAndLength)
 {
     std::vector<uint8_t> long_text = {0x00, 0xff, 0x01, 0x81, 0x00};
@@ -152,8 +197,8 @@ SEQLIB_TEST(midi_reader, MetaDataFollowsTheTypeAndLength)
     SEQLIB_CHECK(short_event.empty());
 }
 
-// Tempos come in order of tick, and a tempo event with other than three bytes of data is left out. A file's tempo
-// before its first tempo event is the Standard MIDI File specification's default, 120 beats a minute.
+// Tempos come in order of tick. A tempo event with other than three bytes of data is left out. The tempo of a file
+// before its first tempo event is the default of the Standard MIDI File specification, 120 beats a minute.
 SEQLIB_TEST(midi_reader, TemposComeInOrderOfTick)
 {
     const std::vector<uint8_t> kFirst = {0x00, 0xff, 0x51, 0x03, 0x07, 0xa1, 0x20, 0x64, 0xff,
@@ -171,9 +216,11 @@ SEQLIB_TEST(midi_reader, TemposComeInOrderOfTick)
 SEQLIB_TEST(midi_reader, ThrowsOnMalformedData)
 {
     std::vector<uint8_t> overrun = MidiFile({WrittenTrack()});
-    overrun[21] += 1; // the low byte of the track chunk's size
+    overrun[21] += 1; // the low byte of the size of the track chunk
     const std::vector<uint8_t> kNoStatus = {0x00, 0x3c, 0x64, 0x00, 0xff, 0x2f, 0x00};
     const std::vector<uint8_t> kCutShort = {0x00, 0x90, 0x3c};
+    const std::vector<uint8_t> kCutDelta = {0x00, 0x90, 0x3c, 0x64, 0x81, 0x81};
+    const std::vector<uint8_t> kFourAtEnd = {0x00, 0x90, 0x3c, 0x64, 0x81, 0x81, 0x81, 0x81};
     std::vector<uint8_t> two_tracks = MidiFile({WrittenTrack()});
     two_tracks[11] = 2; // the low byte of the track count
 
@@ -182,6 +229,8 @@ SEQLIB_TEST(midi_reader, ThrowsOnMalformedData)
     const std::optional<ReadError> delta = ReadErrorOf(MidiFile({kLongDelta}));
     const std::optional<ReadError> running = ReadErrorOf(MidiFile({kNoStatus}));
     const std::optional<ReadError> event = ReadErrorOf(MidiFile({kCutShort}));
+    const std::optional<ReadError> cut_delta = ReadErrorOf(MidiFile({kCutDelta}));
+    const std::optional<ReadError> four_at_end = ReadErrorOf(MidiFile({kFourAtEnd}));
     const std::optional<ReadError> tracks = ReadErrorOf(two_tracks);
 
     SEQLIB_CHECK(header && header->Offset() == 0);
@@ -189,6 +238,10 @@ SEQLIB_TEST(midi_reader, ThrowsOnMalformedData)
     SEQLIB_CHECK(delta && delta->Offset() == 22 && delta->Reason().find("four bytes") != std::string::npos);
     SEQLIB_CHECK(running && running->Offset() == 23 && running->Reason().find("running status") != std::string::npos);
     SEQLIB_CHECK(event && event->Reason().find("past the end of its track") != std::string::npos);
+    SEQLIB_CHECK(cut_delta && cut_delta->Offset() == 26 &&
+                 cut_delta->Reason() == "variable-length number runs past the end of its track");
+    SEQLIB_CHECK(four_at_end && four_at_end->Offset() == 26 &&
+                 four_at_end->Reason() == "variable-length number longer than four bytes");
     SEQLIB_CHECK(tracks && tracks->Reason().find("2 tracks") != std::string::npos);
 }
 
@@ -210,8 +263,8 @@ SEQLIB_TEST(midi_reader, ListsProblems)
     std::vector<uint8_t> trailing = MidiFile({WrittenTrack()});
     trailing.push_back(0);
     std::vector<uint8_t> long_header = MidiFile({WrittenTrack()});
-    long_header[7] = 8;                                   // the low byte of the header's size
-    long_header.insert(long_header.begin() + 14, {0, 0}); // two more bytes at the header's end
+    long_header[7] = 8;                                   // the low byte of the size of the header
+    long_header.insert(long_header.begin() + 14, {0, 0}); // two more bytes at the end of the header
 
     const std::vector<std::string> running = midi::Problems(MidiFile({LeadTrack()}));
     const std::vector<std::string> overlapping = midi::Problems(MidiFile({kAgain}));

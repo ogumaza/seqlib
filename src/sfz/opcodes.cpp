@@ -4,6 +4,9 @@
 
 #include "seqlib/sfz/opcodes.h"
 
+#include <cmath>
+#include <string>
+
 #include "seqlib/sfz/text.h"
 
 namespace seqlib::sfz
@@ -22,6 +25,17 @@ std::string TuneOpcodes(int cents)
     }
 
     return s;
+}
+
+std::string VolumeOpcode(double db)
+{
+    // NaN fails the test and gives no opcode.
+    if (std::abs(db) >= 0.005)
+    {
+        return " volume=" + Number(db, 2);
+    }
+
+    return "";
 }
 
 std::string AmpEnvelopeOpcodes(const AmpEnvelope& e)

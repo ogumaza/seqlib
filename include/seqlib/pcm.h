@@ -10,8 +10,8 @@
 namespace seqlib
 {
 
-// Decoded 16-bit PCM: one or more channels of the same length, and a loop. A program's PCM type can derive from it and
-// add a sample rate.
+// Decoded 16-bit PCM: one or more channels of the same length, and a loop. The PCM type of a program can derive from it
+// and add a sample rate.
 struct Pcm
 {
     bool loop = false;       // only when loop_start < loop_end

@@ -18,10 +18,6 @@ namespace
 // ToZoneAttenuation).
 constexpr double kGeneratorScale = 2.5;
 
-// The greatest value of the initialAttenuation generator, in centibels (SoundFont 2.04, section 8.1.3).
-// ToZoneAttenuation writes no greater attenuation.
-constexpr double kMaxCentibels = 1440.0;
-
 } // namespace
 
 int ToTimecents(double ms, int lo, int hi)
@@ -49,6 +45,19 @@ int LfoFrequency(double hz)
     return std::clamp(AbsoluteCents(hz), -16000, 4500);
 }
 
+int SustainCentibels(double sustain_db)
+{
+    // NaN, and a level at the peak or above it, give 0. lround of NaN differs between platforms.
+    const double centibels = -10.0 * sustain_db;
+    if (!(centibels > 0.0))
+    {
+        return 0;
+    }
+
+    // A clamp before the rounding keeps lround in range for any level. -inf gives silence.
+    return static_cast<int>(std::lround(std::min<double>(centibels, kMaxCentibels)));
+}
+
 int16_t ToAmount(double value)
 {
     return static_cast<int16_t>(std::clamp(std::lround(value), -32768L, 32767L));
@@ -73,12 +82,12 @@ ZoneAttenuation ToZoneAttenuation(double centibels)
         return {};
     }
 
-    const double held = std::min(centibels, kMaxCentibels);
+    const double clamped = std::min<double>(centibels, kMaxCentibels);
     ZoneAttenuation result;
-    result.generator = static_cast<int>(std::lround(std::min(held * kGeneratorScale, kMaxCentibels)));
+    result.generator = static_cast<int>(std::lround(std::min<double>(clamped * kGeneratorScale, kMaxCentibels)));
 
-    // The modulator holds what the generator leaves. Up to 576 cB, that's at most 0.2 cB. It rounds to none.
-    const auto rest = static_cast<int16_t>(std::lround(held - result.generator / kGeneratorScale));
+    // The modulator contains what the generator leaves. Up to 576 cB, that's at most 0.2 cB. It rounds to none.
+    const auto rest = static_cast<int16_t>(std::lround(clamped - result.generator / kGeneratorScale));
     if (rest > 0)
     {
         result.modulator = Modulator{kNoController, kInitialAttenuation, rest, kNoController, kLinear};

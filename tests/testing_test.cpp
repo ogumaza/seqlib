@@ -68,7 +68,7 @@ void ThrowIf(bool fail)
     }
 }
 
-// Throws std::invalid_argument when `fail` is true, as ThrowIf throws std::runtime_error.
+// Throws std::invalid_argument when `fail` is true. ThrowIf throws std::runtime_error.
 void RefuseIf(bool fail)
 {
     if (fail)
@@ -79,7 +79,7 @@ void RefuseIf(bool fail)
 
 SEQLIB_TEST(testing, CheckGivesItsResult)
 {
-    // A failure gives the file and the line of the call.
+    // A failure reports the file and the line of the call.
     bool passed = false;
     bool failed = true;
     int line = 0;
@@ -174,7 +174,7 @@ SEQLIB_TEST(testing, RequireLooksAtItsCondition)
 
 SEQLIB_TEST(testing, FailuresGiveTheContextAndTheTest)
 {
-    // A failed SEQLIB_CHECK and a failed Check give the same parts.
+    // A failed SEQLIB_CHECK and a failed Check report the same parts.
     const seqlib::testing::Captured c = seqlib::testing::Capture(
         []
         {
@@ -208,8 +208,8 @@ SEQLIB_TEST(testing, ErrorOfGivesTheMessage)
 
 SEQLIB_TEST(testing, ErrorOfCatchesOnlyItsType)
 {
-    // An exception of the type, or of a type derived from it, gives its message. The inner ErrorOf doesn't catch the
-    // std::invalid_argument. The outer one catches it.
+    // ErrorOf returns the message of an exception of the type, or of a type derived from it. The inner ErrorOf doesn't
+    // catch the std::invalid_argument. The outer one catches it.
     bool fail = true;
     const auto refuse = [&]
     {
@@ -232,6 +232,38 @@ SEQLIB_TEST(testing, ErrorOfCatchesOnlyItsType)
     SEQLIB_CHECK(none.empty());
 }
 
+SEQLIB_TEST(testing, ThrowsCatchesOnlyItsType)
+{
+    // An exception of the type, or of a type derived from it, counts, even with an empty message. The inner Throws
+    // doesn't catch the std::invalid_argument. The outer one catches it.
+    bool fail = true;
+    const auto refuse = [&]
+    {
+        RefuseIf(fail);
+    };
+    const auto inner = [&]
+    {
+        seqlib::testing::Throws<std::runtime_error>(refuse);
+    };
+    const auto silent = []
+    {
+        throw std::runtime_error("");
+    };
+
+    const bool exact = seqlib::testing::Throws<std::invalid_argument>(refuse);
+    const bool base = seqlib::testing::Throws<std::logic_error>(refuse);
+    const bool outer = seqlib::testing::Throws<std::invalid_argument>(inner);
+    const bool empty_message = seqlib::testing::Throws(silent);
+    fail = false;
+    const bool none = seqlib::testing::Throws(refuse);
+
+    SEQLIB_CHECK(exact);
+    SEQLIB_CHECK(base);
+    SEQLIB_CHECK(outer);
+    SEQLIB_CHECK(empty_message);
+    SEQLIB_CHECK(!none);
+}
+
 SEQLIB_TEST(testing, SummaryGivesTheResult)
 {
     int failed_status = 0;
@@ -252,7 +284,7 @@ SEQLIB_TEST(testing, SummaryGivesTheResult)
 
 SEQLIB_TEST(testing, CaptureRestoresTheStateAfterAnException)
 {
-    // The function fails a check and changes the context and the test's name before it throws.
+    // The function fails a check and changes the context and the name of the test before it throws.
     const auto fail_and_throw = []
     {
         seqlib::testing::SetContext("inner");

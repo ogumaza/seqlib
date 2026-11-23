@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-// Tests of the SoundFont writer, with the default options and with sorted presets without padding. Each synthetic
-// SoundFont's golden bytes are fixed: a change to them is a change of seqlib's output.
+// Tests of the SoundFont writer, with the default options and with sorted presets without padding. The golden bytes of
+// each synthetic SoundFont are fixed: a change to them changes the output of seqlib.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -239,8 +240,8 @@ SEQLIB_TEST(sf2_writer, SortedPresetsWithoutPadding)
 
 SEQLIB_TEST(sf2_writer, LongNamesKeepWholeCharacters)
 {
-    // A name keeps at most 19 bytes. A UTF-8 character that would end past them goes whole, and one that ends on the
-    // 19th byte stays.
+    // A name keeps at most 19 bytes. A UTF-8 character that would end past them is dropped whole, and one that ends on
+    // the 19th byte stays.
     const std::string kCut = "ABCDEFGHIJKLMNOPQR\xc3\xa9";
     const std::string kFits = "abcdefghijklmnopq\xc3\xa9";
     sf2::SoundFont sf = SortedCase();
@@ -315,10 +316,29 @@ SEQLIB_TEST(sf2_writer, GlobalZoneModulators)
 #pragma GCC diagnostic pop
 }
 
-// SoundFont 2.04's default modulator from CC10 to pan (section 8.4.6): source 0x028A (CC10, linear, bipolar and
+// The global zone's set without the mod wheel's default vibrato: kGlobalZoneModulators, then a modulator from CC1
+// (source 0x0081) to vibLfoToPitch (destination 6) of amount 0, with no amount source and a linear transform.
+SEQLIB_TEST(sf2_writer, GlobalZoneModulatorsNoModVibrato)
+{
+    const auto same = [](const sf2::Modulator& a, const sf2::Modulator& b)
+    {
+        return a.source == b.source && a.dest == b.dest && a.amount == b.amount && a.amount_source == b.amount_source &&
+               a.transform == b.transform;
+    };
+    const sf2::Modulator kExpectedLast = {0x0081, 6, 0, 0, 0};
+
+    const auto& modulators = sf2::kGlobalZoneModulatorsNoModVibrato;
+
+    SEQLIB_CHECK(modulators.size() == sf2::kGlobalZoneModulators.size() + 1);
+    SEQLIB_CHECK(
+        std::equal(sf2::kGlobalZoneModulators.begin(), sf2::kGlobalZoneModulators.end(), modulators.begin(), same));
+    SEQLIB_CHECK(same(modulators.back(), kExpectedLast));
+}
+
+// The default modulator from CC10 to pan of SoundFont 2.04 (section 8.4.6): source 0x028A (CC10, linear, bipolar and
 // positive), destination 17 (pan), amount 1000, amount source 0 (No Controller) and transform 0 (linear). The section
-// lists Initial Attenuation as the destination. The section's title and text give the pan. kCc10ToPan matches every
-// field but the amount. Section 9.5.1 counts two modulators with the same source, destination, amount source and
+// lists Initial Attenuation as the destination. The title and the text of the section name the pan. kCc10ToPan matches
+// every field but the amount. Section 9.5.1 counts two modulators with the same source, destination, amount source and
 // transform as identical. In a global zone, kCc10ToPan then replaces the default modulator.
 SEQLIB_TEST(sf2_writer, Cc10ToPanIsTheDefaultModulatorAtHalfItsAmount)
 {

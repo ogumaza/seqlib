@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
 // Checks SoundFont 2 and MIDI files: seqlib::sf2::Check on each .sf2 file and seqlib::midi::Problems on each .mid or
-// .midi file. Prints each file's problems, and exits with 1 if any file has one.
+// .midi file. Prints the problems of each file, and exits with 1 if any file has one.
 //
 // usage: seqlib_check <file.sf2|file.mid>...
 
@@ -70,8 +70,8 @@ std::vector<std::string> FileProblems(const std::filesystem::path& path)
 
 } // namespace
 
-// On Windows, the wide command line holds every name as it is. The narrow one holds only the characters of the ANSI
-// code page. The names print as UTF-8.
+// On Windows, the wide command line contains every name as it is. The narrow one contains only the characters of the
+// ANSI code page. The names print as UTF-8.
 #ifdef _WIN32
 int wmain(int argc, wchar_t** argv)
 #else

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// The test runner: the tests' registry and main (see test.h).
+// The test runner: the registry of the tests, and main (see test.h).
 
 #include <algorithm>
 #include <cstdio>
@@ -22,7 +22,8 @@ struct Test
     TestFunction function;
 };
 
-// Tests register while static objects start up, in any order of files. A function's static is ready for the first.
+// Tests register while static objects start up, in any order of files. A static variable in a function is ready for the
+// first.
 std::vector<Test>& Tests()
 {
     static std::vector<Test> tests;

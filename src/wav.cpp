@@ -36,20 +36,20 @@ constexpr uint16_t kFormatPcm = 1;
 constexpr uint16_t kFormatFloat = 3;
 constexpr uint16_t kFormatExtensible = 0xFFFE;
 
-// The sizes of the fmt chunk's two forms and of the extensible form's extension.
+// The sizes of the two forms of the fmt chunk, and of the extension of the extensible form.
 constexpr uint32_t kPcmFormatSize = 16;
 constexpr uint16_t kExtensionSize = 22;
 constexpr uint32_t kExtensibleFormatSize = kPcmFormatSize + 2 + kExtensionSize;
 
-// KSDATAFORMAT_SUBTYPE_PCM, the GUID 00000001-0000-0010-8000-00AA00389B71, in a WAV file's byte order.
+// KSDATAFORMAT_SUBTYPE_PCM, the GUID 00000001-0000-0010-8000-00AA00389B71, in the byte order of a WAV file.
 constexpr std::array<uint8_t, 16> kSubtypePcm = {0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00,
                                                  0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71};
 
-// The smpl chunk's unity note when a sample has none: middle C.
+// The unity note in the smpl chunk when a sample has none: middle C.
 constexpr uint32_t kUnityNote = 60;
 
-// Where the smpl chunk holds the number of loops, and where its loops start, each of kLoopSize bytes: an identifier, a
-// type, the first sample, the last sample, a fraction and a number of plays.
+// The offsets in the smpl chunk of the number of loops and of the first loop. Each loop is kLoopSize bytes: an
+// identifier, a type, the first sample, the last sample, a fraction and a number of plays.
 constexpr std::size_t kLoopCount = 28;
 constexpr std::size_t kLoops = 36;
 constexpr std::size_t kLoopSize = 24;
@@ -57,7 +57,7 @@ constexpr std::size_t kLoopSize = 24;
 // The size of a smpl chunk with one loop.
 constexpr auto kSamplerSize = static_cast<uint32_t>(kLoops + kLoopSize);
 
-// The most channels that a file of 16-bit samples can have. The fmt chunk gives the size of a block in 16 bits.
+// The most channels that a file of 16-bit samples can have. The fmt chunk stores the size of a block in 16 bits.
 constexpr std::size_t kMaxChannels = 32767;
 
 // The size of a block of a file of 16-bit samples: one sample of each of `channels` channels.
@@ -66,28 +66,29 @@ uint16_t BlockSize(uint16_t channels)
     return static_cast<uint16_t>(channels * 2);
 }
 
-// The size of the fmt chunk in a file of `channels` channels. More than two channels take the extensible form.
+// The size of the fmt chunk in a file of `channels` channels. More than two channels use the extensible form.
 uint32_t FormatSize(uint16_t channels)
 {
     return channels > 2 ? kExtensibleFormatSize : kPcmFormatSize;
 }
 
 // The bytes in the RIFF chunk before the samples of a file of `channels` channels: the form type, the fmt chunk and the
-// data chunk's header.
+// header of the data chunk.
 uint32_t HeaderSize(uint16_t channels)
 {
     return 4 + 8 + FormatSize(channels) + 8;
 }
 
-// Appends the RIFF chunk's header, the fmt chunk and the data chunk's header of a 16-bit PCM file of `channels`
-// channels at `rate` samples per second. The samples take `data_size` bytes. Chunks of `after` bytes follow them.
+// Appends the header of the RIFF chunk, the fmt chunk and the header of the data chunk of a 16-bit PCM file of
+// `channels` channels at `rate` samples per second. The samples occupy `data_size` bytes. Chunks of `after` bytes
+// follow them.
 void AppendHeaders(std::vector<uint8_t>& out, uint16_t channels, uint32_t rate, uint32_t data_size, uint32_t after)
 {
     AppendFourcc(out, "RIFF");
     AppendLe32(out, HeaderSize(channels) + data_size + after);
     AppendFourcc(out, "WAVE");
 
-    // A block holds one sample of each channel. A channel mask of 0 assigns no speaker to any channel.
+    // A block contains one sample of each channel. A channel mask of 0 assigns no speaker to any channel.
     const uint16_t block = BlockSize(channels);
     const bool extensible = channels > 2;
     AppendFourcc(out, "fmt ");
@@ -111,8 +112,8 @@ void AppendHeaders(std::vector<uint8_t>& out, uint16_t channels, uint32_t rate, 
 }
 
 // Appends a smpl chunk for samples at `rate` samples per second: the sample period in nanoseconds, the unity note, and
-// one loop. The loop plays forward from `loop_start` to the sample before `loop_end`, and repeats without end. A loop's
-// end in the chunk is the last sample that the loop plays.
+// one loop. The loop plays forward from `loop_start` to the sample before `loop_end`, and repeats without end. The end
+// of a loop in the chunk is the last sample that the loop plays.
 void AppendSampler(std::vector<uint8_t>& out, uint32_t rate, uint32_t loop_start, uint32_t loop_end)
 {
     AppendFourcc(out, "smpl");
@@ -126,7 +127,7 @@ void AppendSampler(std::vector<uint8_t>& out, uint32_t rate, uint32_t loop_start
     AppendLe32(out, 0); // SMPTE offset
     AppendLe32(out, 1); // loops
     AppendLe32(out, 0); // sampler data
-    AppendLe32(out, 0); // the loop's identifier
+    AppendLe32(out, 0); // the identifier of the loop
     AppendLe32(out, 0); // forward
     AppendLe32(out, loop_start);
     AppendLe32(out, loop_end - 1);
@@ -142,8 +143,8 @@ struct Chunk
     std::size_t size = 0;
 };
 
-// The chunks of the RIFF form in `bytes`, after its form type, up to `end`. The last chunk can lack its pad byte.
-// Throws ReadError for a chunk that runs past `end`.
+// The chunks of the RIFF form in `bytes`, after its form type, up to `end`. The last chunk may have no pad byte. Throws
+// ReadError for a chunk that runs past `end`.
 std::vector<Chunk> ChunksOf(std::span<const uint8_t> bytes, std::size_t end)
 {
     std::vector<Chunk> chunks;
@@ -179,7 +180,7 @@ std::optional<Chunk> FirstChunk(const std::vector<Chunk>& chunks, std::string_vi
     return std::nullopt;
 }
 
-// What a fmt chunk gives.
+// The values in a fmt chunk.
 struct Format
 {
     uint16_t channels = 0;
@@ -190,8 +191,8 @@ struct Format
     std::size_t width = 0; // bytes per sample
 };
 
-// Whether `format`'s samples fit their width. A floating-point sample has 32 or 64 bits, in 4 or 8 bytes. A PCM sample
-// has 1 to 32 bits, in the fewest bytes that hold them.
+// Whether the samples of `format` fit their width. A floating-point sample has 32 or 64 bits, in 4 or 8 bytes. A PCM
+// sample has 1 to 32 bits, in the fewest bytes that contain them.
 bool SamplesFit(const Format& format)
 {
     if (format.floating)
@@ -202,8 +203,8 @@ bool SamplesFit(const Format& format)
     return format.width >= 1 && format.width <= 4 && format.bits >= 1 && (format.bits + 7u) / 8u == format.width;
 }
 
-// Reads the fmt chunk `fmt` in `bytes`. The chunk holds 16 bytes or more. The extensible form's subtype gives the
-// format. Throws ReadError for a format other than PCM and IEEE float, no channels, a rate of 0, and a block that
+// Reads the fmt chunk `fmt` in `bytes`. The chunk contains 16 bytes or more. In the extensible form, the subtype sets
+// the format. Throws ReadError for a format other than PCM and IEEE float, no channels, a rate of 0, and a block that
 // doesn't fit the format.
 Format ReadFormat(std::span<const uint8_t> bytes, const Chunk& fmt)
 {
@@ -271,7 +272,7 @@ int16_t PcmSample(const uint8_t* p, std::size_t width, std::size_t& inexact)
 }
 
 // The floating-point sample of `width` bytes at `p`, 4 or 8, as 16 bits. It scales by 32,768, rounds half away from
-// zero and clamps. NaN gives 0. A sample that rounds, clamps or is NaN counts in `inexact`.
+// zero and clamps. NaN becomes 0. A sample that rounds, clamps or is NaN counts in `inexact`.
 int16_t FloatSample(const uint8_t* p, std::size_t width, std::size_t& inexact)
 {
     double value = 0.0;
@@ -296,10 +297,10 @@ int16_t FloatSample(const uint8_t* p, std::size_t width, std::size_t& inexact)
     return static_cast<int16_t>(rounded);
 }
 
-// Reads the smpl chunk `smpl` in `bytes` into `contents`: the number of loops, and the first loop's type and number of
-// plays. That loop becomes `contents.pcm`'s loop when it lies within the `frames` frames. The chunk gives a loop's last
-// sample. `loop_end` is the sample after it. A chunk too short to hold the number of loops gives nothing. One too short
-// to hold the first loop gives only the number of loops.
+// Reads the smpl chunk `smpl` in `bytes` into `contents`: the number of loops, and the type and the number of plays of
+// the first loop. That loop becomes the loop of `contents.pcm` when it is within the `frames` frames. The chunk stores
+// the last sample of a loop. `loop_end` is the sample after it. A chunk too short to contain the number of loops sets
+// nothing. One too short to contain the first loop sets only the number of loops.
 void ReadLoop(std::span<const uint8_t> bytes, const Chunk& smpl, std::size_t frames, WavContents& contents)
 {
     if (smpl.size < kLoops)
@@ -363,7 +364,7 @@ std::vector<uint8_t> WavFile(const Pcm& pcm, uint32_t rate)
         throw std::invalid_argument("a WAV file's loop lies within its samples");
     }
 
-    // The chunks' sizes. A block holds one sample of each channel. `headers` counts the bytes in the RIFF chunk other
+    // The chunk sizes. A block contains one sample of each channel. `headers` counts the bytes in the RIFF chunk other
     // than the samples.
     const auto channels = static_cast<uint16_t>(pcm.channels.size());
     const uint16_t block = BlockSize(channels);
@@ -396,8 +397,8 @@ std::vector<uint8_t> WavFile(const Pcm& pcm, uint32_t rate)
 
 WavContents ReadWav(std::span<const uint8_t> bytes)
 {
-    // The RIFF form, and the first chunk of each kind. The form's size can be wrong. A size too small for the form type
-    // counts as unknown.
+    // The RIFF form, and the first chunk of each kind. The size of the form can be wrong. A size too small for the form
+    // type counts as unknown.
     if (bytes.size() < 12 || std::memcmp(bytes.data(), "RIFF", 4) != 0 || std::memcmp(bytes.data() + 8, "WAVE", 4) != 0)
     {
         throw ReadError(0, "not a RIFF WAVE file");
@@ -419,7 +420,7 @@ WavContents ReadWav(std::span<const uint8_t> bytes)
     contents.bits = format.bits;
     contents.floating = format.floating;
 
-    // The samples. Bytes that hold no whole frame stay out.
+    // The samples. Bytes that don't form a whole frame are dropped.
     if (!data)
     {
         throw ReadError(12, "no data chunk");

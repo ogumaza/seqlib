@@ -67,7 +67,7 @@ SEQLIB_TEST(presets, Channel10CopyWarnsOfATakenProgram)
     SEQLIB_CHECK(warnings == std::vector<std::string>{"b0 p5: MIDI channel 10 plays drums instead"});
 }
 
-// A zone's generators as (number, stored value) pairs, the numbers as SoundFont 2.01 gives them.
+// The generators of a zone as (number, stored value) pairs, the numbers as SoundFont 2.01 lists them.
 std::vector<std::pair<uint16_t, uint16_t>> Generators(const sf2::Zone& z)
 {
     std::vector<std::pair<uint16_t, uint16_t>> out;
@@ -123,8 +123,8 @@ SEQLIB_TEST(presets, RegionZoneLeavesOutZeros)
     SEQLIB_CHECK(Generators(sf2::RegionZone(values)) == kExpected);
 }
 
-// The zone's attenuation as ToZoneAttenuation gives it: the generator, 48, holds 2.5 times the attenuation up to its
-// limit of 1440 cB. A modulator from No Controller, 0, holds the attenuation beyond 576 cB (units_test.cpp).
+// The attenuation of the zone as ToZoneAttenuation returns it: the generator, 48, contains 2.5 times the attenuation up
+// to its limit of 1440 cB. A modulator from No Controller, 0, contains the attenuation beyond 576 cB (units_test.cpp).
 SEQLIB_TEST(presets, RegionZoneScalesTheAttenuation)
 {
     auto zone = [](double centibels)
@@ -133,7 +133,7 @@ SEQLIB_TEST(presets, RegionZoneScalesTheAttenuation)
         values.attenuation = centibels;
         return sf2::RegionZone(values);
     };
-    // The value of the zone's initialAttenuation generator, or none if the zone has none.
+    // The value of the initialAttenuation generator of the zone, or none if the zone has none.
     auto generator = [](const sf2::Zone& z) -> std::optional<uint16_t>
     {
         for (const auto& [oper, amount] : Generators(z))
@@ -172,7 +172,8 @@ SEQLIB_TEST(presets, RegionZoneScalesTheAttenuation)
     SEQLIB_CHECK(!generator(none) && none.modulators.empty());
 }
 
-// A generator added to a zone goes before the sample's, which stays last. Several go in their order.
+// A generator added to a zone goes before the sample generator. The sample generator stays last. Several go in their
+// order.
 SEQLIB_TEST(presets, AddGeneratorKeepsTheSampleLast)
 {
     sf2::ZoneValues values;

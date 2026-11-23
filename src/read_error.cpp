@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// The error that seqlib's readers throw (see read_error.h).
+// The error that the seqlib readers throw (see read_error.h).
 
 #include "seqlib/read_error.h"
 

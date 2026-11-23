@@ -15,10 +15,11 @@
 #include <tuple>
 #include <utility>
 
-#include "midi/note_event.h"
+#include "midi/bank_select.h"
 #include "midi/rpn.h"
 #include "midi/values.h"
 #include "seqlib/midi/encoder.h"
+#include "seqlib/midi/reader.h"
 
 namespace seqlib::midi
 {
@@ -58,6 +59,14 @@ void LevelsToControllers(double left, double right, int& cc10, int& cc11)
 
     const double kLoudestCentred = std::sqrt(2.0) * 127.0 / 128.0; // amplitude of the loudest centred voice
     cc11 = std::clamp(static_cast<int>(std::lround(kMaxDataByte * std::sqrt(amp / kLoudestCentred))), 0, kMaxDataByte);
+}
+
+int PitchWheelValue(double fraction)
+{
+    // Outside -2 to 2 the value clamps anyway. Bounding the fraction first keeps llround in range for any input.
+    const double bounded = std::isnan(fraction) ? 0.0 : std::clamp(fraction, -2.0, 2.0);
+    const int64_t value = detail::kPitchWheelCentre + std::llround(bounded * detail::kPitchWheelCentre);
+    return static_cast<int>(std::clamp<int64_t>(value, 0, detail::kPitchWheelMax));
 }
 
 void TrackBuilder::AddEvent(uint32_t tick, int order, std::vector<uint8_t> bytes, int step)
@@ -155,16 +164,16 @@ void TrackBuilder::Program(uint32_t tick, int ch, int program, int step)
 void TrackBuilder::Bank(uint32_t tick, int ch, int bank, int step)
 {
     const auto control = static_cast<uint8_t>(status::kControl | ch);
-    AddEvent(tick, kBank, {control, cc::kBankSelect, static_cast<uint8_t>(bank & 0x7F)}, step);
-    AddEvent(tick, kBank, {control, cc::kBankSelectLsb, 0}, step);
+    for (const auto& [controller, value] : detail::BankSelectControllers(static_cast<uint32_t>(bank)))
+    {
+        AddEvent(tick, kBank, {control, controller, value}, step);
+    }
 }
 
 void TrackBuilder::PitchBend(uint32_t tick, int ch, int value)
 {
-    value = std::clamp(value, 0, detail::kPitchWheelMax);
-    AddEvent(tick, kBend,
-             {static_cast<uint8_t>(status::kPitchBend | ch), static_cast<uint8_t>(value & 0x7F),
-              static_cast<uint8_t>(value >> 7)});
+    const auto [low, high] = detail::PitchWheelBytes(value);
+    AddEvent(tick, kBend, {static_cast<uint8_t>(status::kPitchBend | ch), low, high});
 }
 
 void TrackBuilder::Retime(const std::function<uint32_t(uint32_t)>& place)
@@ -175,12 +184,12 @@ void TrackBuilder::Retime(const std::function<uint32_t(uint32_t)>& place)
     }
     end_ = place(end_);
 
-    // Each note off ends the latest note on of its key on its channel, in the order they were added.
+    // Each note-off ends the latest note-on of its key on its channel, in the order they were added.
     std::map<std::pair<int, int>, std::size_t> sounding;
     std::vector<bool> left_out(events_.size());
     for (std::size_t i = 0; i < events_.size(); i++)
     {
-        const std::optional<detail::NoteEvent> note = detail::AsNoteEvent(events_[i].bytes);
+        const std::optional<NoteEvent> note = AsNoteEvent(events_[i].bytes);
         if (!note)
         {
             continue;
@@ -237,7 +246,7 @@ std::vector<uint8_t> TrackBuilder::Encode() const
     };
     std::stable_sort(sorted.begin(), sorted.end(), by_tick_step_and_order);
 
-    // The events are sorted, and none comes after the track's end.
+    // The events are sorted, and none comes after the end of the track.
     TrackEncoder encoder;
     for (const Event* e : sorted)
     {

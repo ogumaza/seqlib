@@ -18,6 +18,7 @@ namespace seqlib::sf2
 namespace
 {
 
+using detail::kNameSize;
 using detail::kZeroPoints;
 
 // RIFF chunk buffer with little-endian numeric writes.
@@ -43,18 +44,17 @@ struct Buffer
         detail::AppendFourcc(data, id);
     }
 
-    // pdta names occupy 20 bytes: zero-padded, with a terminating zero. A longer name keeps its first 19 bytes, less
-    // any part of a UTF-8 character that the limit cuts.
+    // Writes the name of a pdta record in kNameSize bytes. A longer name keeps its first 19 bytes, less any part of a
+    // UTF-8 character that the limit cuts.
     void Name(const std::string& s)
     {
-        constexpr std::size_t kSize = 20;
-        std::size_t length = std::min(s.size(), kSize - 1);
+        std::size_t length = std::min(s.size(), kNameSize - 1);
         while (length > 0 && length < s.size() && (static_cast<unsigned char>(s[length]) & 0xc0) == 0x80)
         {
             length--;
         }
 
-        for (std::size_t i = 0; i < kSize; i++)
+        for (std::size_t i = 0; i < kNameSize; i++)
         {
             U8(i < length ? static_cast<uint8_t>(s[i]) : 0);
         }
@@ -65,7 +65,7 @@ struct Buffer
         data.insert(data.end(), b.begin(), b.end());
     }
 
-    // Writes the chunk's ID, size and payload. An odd payload size gets a zero pad byte.
+    // Writes the ID, the size and the payload of the chunk. An odd payload size gets a zero pad byte.
     void Chunk(const char* id, const std::vector<uint8_t>& payload)
     {
         Fourcc(id);
@@ -169,7 +169,7 @@ struct ZoneLists
     uint32_t bag_count = 0, mod_count = 0, gen_count = 0;
 };
 
-// INFO metadata: version, sound engine, then the caller's fields in their order.
+// INFO metadata: version, sound engine, then the fields of the caller in their order.
 Buffer InfoList(const SoundFont& sf)
 {
     Buffer ifil;
@@ -255,8 +255,8 @@ std::vector<const Preset*> PresetOrder(const SoundFont& sf, const WriteOptions& 
     return order;
 }
 
-// Appends a preset header: the preset's name, program and bank, the index of its first zone, and three reserved fields
-// (library, genre and morphology).
+// Appends a preset header: the name, the program and the bank of the preset, the index of its first zone, and three
+// reserved fields (library, genre and morphology).
 void AppendPresetHeader(Buffer& phdr, const std::string& name, uint16_t program, uint16_t bank, uint32_t first_zone)
 {
     phdr.Name(name);
@@ -268,8 +268,8 @@ void AppendPresetHeader(Buffer& phdr, const std::string& name, uint16_t program,
     phdr.U32(0);
 }
 
-// The preset headers (phdr), in the order that PresetOrder gives, and the terminal record EOP. The presets' zones go to
-// `zones`.
+// The preset headers (phdr), in the order that PresetOrder returns, and the terminal record EOP. The zones of the
+// presets are added to `zones`.
 Buffer PresetHeaders(const SoundFont& sf, const WriteOptions& options, ZoneLists& zones)
 {
     Buffer phdr;
@@ -288,14 +288,14 @@ Buffer PresetHeaders(const SoundFont& sf, const WriteOptions& options, ZoneLists
     return phdr;
 }
 
-// Appends an instrument header: the instrument's name and the index of its first zone.
+// Appends an instrument header: the name of the instrument and the index of its first zone.
 void AppendInstrumentHeader(Buffer& inst, const std::string& name, uint32_t first_zone)
 {
     inst.Name(name);
     inst.U16(static_cast<uint16_t>(first_zone));
 }
 
-// The instrument headers (inst) and the terminal record EOI. The instruments' zones go to `zones`.
+// The instrument headers (inst) and the terminal record EOI. The zones of the instruments are added to `zones`.
 Buffer InstrumentHeaders(const SoundFont& sf, ZoneLists& zones)
 {
     Buffer inst;
@@ -349,8 +349,8 @@ Buffer SampleHeaders(const SoundFont& sf)
     return shdr;
 }
 
-// Writes pdta: the preset, instrument and sample headers, and the bags, modulators and generators of the presets' and
-// the instruments' zones.
+// Writes pdta: the preset, instrument and sample headers, and the bags, modulators and generators of the zones of the
+// presets and the instruments.
 Buffer PdtaList(const SoundFont& sf, const WriteOptions& options)
 {
     ZoneLists preset_zones;

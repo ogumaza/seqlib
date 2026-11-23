@@ -13,9 +13,11 @@
 #include <optional>
 #include <utility>
 
+#include "midi/bank_select.h"
 #include "midi/rpn.h"
 #include "midi/track_name.h"
 #include "midi/values.h"
+#include "seqlib/midi/builder.h"
 #include "seqlib/midi/controllers.h"
 #include "seqlib/midi/encoder.h"
 
@@ -37,16 +39,16 @@ constexpr int kChannelOrder[kChannels] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12,
 // AssignChannels gives every track a channel before it gives any track a second one.
 static_assert(kTracks <= kChannels, "each track requires a channel");
 
-// The velocity of the note-offs that the writer sends. The MIDI specification gives 64 for a note-off without a release
+// The velocity of the note-offs that the writer sends. The MIDI specification sets 64 for a note-off without a release
 // velocity.
 constexpr uint8_t kNoteOffVelocity = 64;
 
-// Minimum MIDI ticks per quarter note. Events are rounded to the nearest MIDI tick at the start of a player's frame
-// (see EventTick). At 120 BPM the error is at most 1/30 ms, about one sample at 32 kHz. This preserves the phase
+// Minimum MIDI ticks per quarter note. Events are rounded to the nearest MIDI tick at the start of a frame of the
+// player (see EventTick). At 120 BPM the error is at most 1/30 ms, about one sample at 32 kHz. This preserves the phase
 // relationship of rapid repeated notes in players with exact event timing.
 //
 // FluidSynth also rounds its position to a tick at each tempo change, then restarts its clock there. Each change can
-// advance the rest of the file by half a tick. At the sequence's original 48 or 96 ticks per quarter note, the error
+// advance the rest of the file by half a tick. At the original 48 or 96 ticks per quarter note of a sequence, the error
 // can be about 5 ms per change at 120 BPM. During gradual tempo changes, the errors add up to over a second.
 constexpr uint32_t kMinDivision = 7680;
 
@@ -65,13 +67,12 @@ bool MarksLoop(const Performance& perf)
 }
 
 // Maps performance tick `tick` to a MIDI tick. A player processes ticks within its frames, and its changes sound from a
-// frame boundary. Places MIDI events at the start of their tick's frame (Performance::frame_ticks), or of their frame
-// between ticks (TrackEvent::after), rounded to the nearest MIDI tick. `timing` sets whether a frame's start may come
-// after its tick. Clamps at loop markers to keep events in the correct loop. An event before a marker goes at least one
-// MIDI tick before it. A player that loops at the marker can skip an event on the marker's tick.
+// frame boundary. Places MIDI events at the start of the frame of their tick (Performance::frame_ticks), or of their
+// frame between ticks (TrackEvent::after), rounded to the nearest MIDI tick. `timing` sets whether the start of a frame
+// may come after its tick. Clamps at loop markers to keep events in the correct loop. An event before a marker goes at
+// least one MIDI tick before it. A player that loops at the marker can skip an event on the tick of the marker.
 //
-// Uses 64 bits: MIDI tick positions can exceed 32 bits if a sequence starts with a small timebase and later increases
-// it.
+// Uses 64 bits: a tick of the performance times a scale of up to 7680 MIDI ticks can exceed 32 bits.
 uint64_t EventTick(const Performance& perf, FrameTiming timing, uint32_t tick, double after)
 {
     const uint64_t scale = TickScale(perf);
@@ -107,7 +108,7 @@ uint64_t EventTick(const Performance& perf, FrameTiming timing, uint32_t tick, d
 }
 
 // The channels of a track: for each of its parts (TrackEvent::part), the channel of each layer. The list is empty for a
-// part that gets none. Such a part plays on the first part's channels if it has notes (see PartsThatPlay).
+// part that gets none. Such a part plays on the channels of the first part if it has notes (see PartsThatPlay).
 using PartChannels = std::vector<std::vector<int>>;
 
 // The number of parts track `t` of `perf` uses: one more than the highest.
@@ -123,7 +124,7 @@ std::size_t PartCount(const Performance& perf, int t)
 }
 
 // Returns whether each part of track `t` of `perf` plays a note. The events of a part without notes have no note to
-// affect. On the first part's channels, they could change the sounds that play there. The writer drops them.
+// affect. On the channels of the first part, they could change the sounds that play there. The writer drops them.
 std::vector<bool> PartsThatPlay(const Performance& perf, int t)
 {
     std::vector<bool> plays(PartCount(perf, t), false);
@@ -138,8 +139,8 @@ std::vector<bool> PartsThatPlay(const Performance& perf, int t)
     return plays;
 }
 
-// Counts the notes of `part` per layer with no channel limit. Layer i holds notes whose key is already sounding on
-// layers 0..i-1.
+// Counts the notes of `part` per layer with no channel limit. Layer i contains the notes whose key is already sounding
+// on layers 0..i-1.
 std::vector<uint32_t> LayerDemand(const std::vector<TrackEvent>& events, uint8_t part)
 {
     std::vector<uint32_t> demand;
@@ -298,8 +299,8 @@ TrackEncoder ConductorTrack(const Performance& perf, const std::string& title,
             conductor.Event(start * scale, {static_cast<uint8_t>(status::kControl | first_channel), cc::kLoopStart, 0});
         }
 
-        // A player that loops goes back to the event after the marker, or after CC111. A tempo change on the loop's
-        // first tick goes after both. Every pass then starts with it.
+        // A player that loops goes back to the event after the marker, or after CC111. A tempo change on the first tick
+        // of the loop goes after both. Every pass then starts with it.
         tempo_before(start + 1);
 
         tempo_before(uint64_t{perf.loop->end} + 1);
@@ -312,9 +313,9 @@ TrackEncoder ConductorTrack(const Performance& perf, const std::string& title,
     return conductor;
 }
 
-// Selects track `t`'s pitch bend range (RPN 0), up to MIDI's 127-semitone limit. The wheel has 8192 downward steps but
-// only 8191 upward steps. The range must therefore exceed the largest positive bend. Warns in `report` if the track
-// requires more. The parts in `plays` that play no note don't count (PartsThatPlay).
+// Selects the pitch bend range (RPN 0) of track `t`, up to the MIDI limit of 127 semitones. The wheel has 8192 downward
+// steps but only 8191 upward steps. The range must therefore exceed the largest positive bend. Warns in `report` if the
+// track requires more. The parts in `plays` that play no note don't count (PartsThatPlay).
 int BendRange(const Performance& perf, int t, const std::vector<bool>& plays, MidiReport& report)
 {
     // The steps of the wheel below and above its centre.
@@ -345,8 +346,8 @@ int BendRange(const Performance& perf, int t, const std::vector<bool>& plays, Mi
     return range;
 }
 
-// The controller that a setting of `kind` sets to the event's value: CC7, CC11, CC10, CC1, CC91 or CC93 for a named
-// kind, or the controller of a ControlKind(). None for any other kind.
+// The controller that a setting of `kind` sets to the value of the event: CC7, CC11, CC10, CC1, CC91 or CC93 for a
+// named kind, or the controller of a ControlKind(). None for any other kind.
 std::optional<uint8_t> ControllerFor(EventKind kind)
 {
     switch (kind)
@@ -369,8 +370,8 @@ std::optional<uint8_t> ControllerFor(EventKind kind)
 }
 
 // The layer among `mine` for a note-on of `key`: the first whose key is free, or else the one whose note of the key
-// started first. `sounding` holds each layer's note on each key, 0 for a free key. `since` holds the tick that it
-// started at.
+// started first. `sounding` contains the note of each layer on each key, 0 for a free key. `since` contains the tick
+// that the note started at.
 std::size_t LayerForNote(const std::vector<std::size_t>& mine, const std::vector<std::array<uint32_t, kKeys>>& sounding,
                          const std::vector<std::array<uint32_t, kKeys>>& since, uint8_t key)
 {
@@ -393,10 +394,10 @@ std::size_t LayerForNote(const std::vector<std::size_t>& mine, const std::vector
 }
 
 // Writes one MIDI track per channel of a sequence track, part by part and layer by layer. Assigns a note to the first
-// layer of its part with a free key. If all of them have that key in use, cuts that key's oldest note and records the
-// loss in `report`. A part with notes but no channel plays on the first part's channels. Drops the events of a part
-// without notes (PartsThatPlay). Records in `report` the track's bend range and the presets that it sends to the drum
-// channel.
+// layer of its part with a free key. If all of them have that key in use, cuts the oldest note of that key and records
+// the loss in `report`. A part with notes but no channel plays on the channels of the first part. Drops the events of a
+// part without notes (PartsThatPlay). Records in `report` the bend range of the track and the presets that it sends to
+// the drum channel.
 std::vector<TrackEncoder> TrackLayers(const Performance& perf, const MidiOptions& options, int t,
                                       const PartChannels& parts, MidiReport& report)
 {
@@ -449,7 +450,7 @@ std::vector<TrackEncoder> TrackLayers(const Performance& perf, const MidiOptions
     }
 
     std::vector<std::array<uint32_t, kKeys>> sounding(layers.size()); // note id per key, 0: free
-    std::vector<std::array<uint32_t, kKeys>> since(layers.size());    // that note's start time
+    std::vector<std::array<uint32_t, kKeys>> since(layers.size());    // the tick that note starts at
     std::map<uint32_t, std::size_t> layer_of;                         // note id -> layer
     for (const TrackEvent& e : perf.tracks[t])
     {
@@ -498,8 +499,10 @@ std::vector<TrackEncoder> TrackLayers(const Performance& perf, const MidiOptions
 
         case EventKind::kPreset:
             {
-                send(at, mine, {status::kControl, cc::kBankSelect, static_cast<uint8_t>((e.preset >> 7) & 0x7f)});
-                send(at, mine, {status::kControl, cc::kBankSelectLsb, 0});
+                for (const auto& [controller, value] : detail::BankSelectControllers(e.preset >> 7))
+                {
+                    send(at, mine, {status::kControl, controller, value});
+                }
                 send(at, mine, {status::kProgram, static_cast<uint8_t>(e.preset & 0x7f)});
 
                 // Synths play bank 128 on the drum channel. sf2::AddChannel10Copy copies the preset there.
@@ -520,10 +523,8 @@ std::vector<TrackEncoder> TrackLayers(const Performance& perf, const MidiOptions
 
         case EventKind::kPitch:
             {
-                const int64_t v = std::clamp<int64_t>(
-                    kPitchWheelCentre + std::llround(e.semitones / range * double{kPitchWheelCentre}), 0,
-                    kPitchWheelMax);
-                send(at, mine, {status::kPitchBend, static_cast<uint8_t>(v & 0x7f), static_cast<uint8_t>(v >> 7)});
+                const auto [low, high] = detail::PitchWheelBytes(PitchWheelValue(e.semitones / range));
+                send(at, mine, {status::kPitchBend, low, high});
                 break;
             }
 

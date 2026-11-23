@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// A small test runner. Each test registers under its module's name. test_main.cpp runs the modules named on the command
-// line, or every test.
+// A small test runner. Each test registers under the name of its module. test_main.cpp runs the modules named on the
+// command line, or every test.
 
 #pragma once
 
@@ -12,7 +12,7 @@ namespace seqlib::test
 
 using TestFunction = void (*)();
 
-// Registers `function` as test `name` of `module`. Returns true, for a variable at namespace scope to hold.
+// Registers `function` as test `name` of `module`. Returns true, for a variable at namespace scope to store.
 bool Register(const char* module, const char* name, TestFunction function);
 
 // Runs the tests of the modules named in `argv`, or every test with no names. Returns the exit status.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Synthetic performances for the performance writer's tests. The files in tests/data/midi hold the expected output of
-// each case. They're fixed: a change to them is a change of seqlib's output.
+// Synthetic performances for the tests of the performance writer. The files in tests/data/midi contain the expected
+// output of each case. They're fixed: a change to them changes the output of seqlib.
 
 #pragma once
 
@@ -16,27 +16,27 @@
 namespace seqlib::test
 {
 
-// A performance, and the name of the files that hold its expected output.
+// A performance, and the name of the files that contain its expected output.
 struct MidiCase
 {
     std::string name;
     midi::Performance perf;
 };
 
-// Adds `e` to track `track` of the case's performance.
+// Adds `e` to track `track` of the performance of the case.
 inline void AddEvent(MidiCase& c, int track, const midi::TrackEvent& e)
 {
     c.perf.tracks[static_cast<std::size_t>(track)].push_back(e);
 }
 
-// Adds a note on, or a note off.
+// Adds a note-on or a note-off.
 inline void AddKey(MidiCase& c, int track, uint32_t tick, midi::EventKind kind, uint8_t key, uint8_t velocity,
                    uint32_t note, uint8_t part = 0)
 {
     AddEvent(c, track, {.tick = tick, .kind = kind, .key = key, .value = velocity, .note = note, .part = part});
 }
 
-// Adds a note on and its note off.
+// Adds a note-on and its note-off.
 inline void AddNote(MidiCase& c, int track, uint32_t on, uint32_t off, uint8_t key, uint8_t velocity, uint32_t note,
                     uint8_t part = 0)
 {
@@ -120,7 +120,7 @@ inline MidiCase LayersCase()
     return c;
 }
 
-// Bend ranges: over 2 semitones, a positive bend of exactly 2, and one past MIDI's 127-semitone limit.
+// Bend ranges: over 2 semitones, a positive bend of exactly 2, and one past the MIDI limit of 127 semitones.
 inline MidiCase BendsCase()
 {
     MidiCase c;
@@ -171,7 +171,7 @@ inline MidiCase LoopFramesCase()
     return c;
 }
 
-// A gap longer than the largest delta that a variable-length quantity holds.
+// A gap longer than the largest delta that a variable-length quantity can store.
 inline MidiCase LongDeltaCase()
 {
     MidiCase c;
@@ -242,7 +242,7 @@ inline std::vector<MidiCase> MidiWriterCases()
             LongDeltaCase(), ChorusCase(), ControlsCase(), NamesCase()};
 }
 
-// Returns WriteMidi's report as text, one field a line. The files in tests/data/midi hold reports in this form.
+// Returns the report of WriteMidi as text, one field a line. The files in tests/data/midi contain reports in this form.
 inline std::string ReportText(const midi::MidiReport& report)
 {
     std::string text = "channels " + std::to_string(report.channels) + "\nbend_ranges";

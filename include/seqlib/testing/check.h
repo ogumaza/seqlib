@@ -2,7 +2,7 @@
 
 // The checks that the unit tests of seqlib and programs that use seqlib share. A failed check is reported and counted.
 // The test goes on after it. One run can then report several failures. A failed SEQLIB_REQUIRE or SEQLIB_REQUIRE_EQ
-// returns from the function that contains it instead. A test's main can end with Summary.
+// returns from the function that contains it instead. The main function of a test can end with Summary.
 
 #pragma once
 
@@ -18,7 +18,7 @@
 namespace seqlib::testing
 {
 
-// The checks made so far, and those that failed. They're plain ints. A test's main may print them.
+// The checks made so far, and those that failed. They're plain ints. The main function of a test may print them.
 inline int checks = 0;
 inline int failures = 0;
 
@@ -29,8 +29,9 @@ inline std::string context;
 // The test that runs. A runner of named tests sets it. Failures report it. Empty for none.
 inline std::string test_name;
 
-// Where the checks write: failures and Summary's count of them to `failure_stream`, and Summary's success to
-// `success_stream`. They're std::cerr and std::cout. A test of the checks themselves points the two streams at strings.
+// Where the checks write: failures and the count of them from Summary to `failure_stream`, and the success from Summary
+// to `success_stream`. They're std::cerr and std::cout by default. A test of the checks themselves points the two
+// streams at strings.
 inline std::ostream* failure_stream = &std::cerr;
 inline std::ostream* success_stream = &std::cout;
 
@@ -39,7 +40,7 @@ inline void SetContext(std::string text)
     context = std::move(text);
 }
 
-// Reports and counts a failure: `what` at `file`:`line`, after the test's name and before the context.
+// Reports and counts a failure: `what` at `file`:`line`, after the name of the test and before the context.
 inline void FailWith(const char* file, int line, const std::string& what)
 {
     failures++;
@@ -81,7 +82,7 @@ inline bool Check(bool ok, const std::string& what, std::source_location where =
 
 // Returns the message of the exception of type E that `f` throws, or "" if it throws none. E is std::exception unless
 // the call names another type, such as ErrorOf<std::invalid_argument>(f). An exception of a type derived from E counts.
-// ErrorOf doesn't catch an exception of any other type. A test can then check the exception's type too.
+// ErrorOf doesn't catch an exception of any other type. A test can then check the type of the exception too.
 template <typename E = std::exception, typename F>
 std::string ErrorOf(F f)
 {
@@ -98,10 +99,28 @@ std::string ErrorOf(F f)
     return message;
 }
 
+// Returns true if `f` throws an exception of type E, or of a type derived from E. E is std::exception unless the call
+// names another type, such as Throws<std::invalid_argument>(f). An exception of any other type goes on to the caller,
+// as with ErrorOf. An exception whose message is empty counts too, where ErrorOf would give "".
+template <typename E = std::exception, typename F>
+bool Throws(F f)
+{
+    try
+    {
+        f();
+    }
+    catch (const E&)
+    {
+        return true;
+    }
+
+    return false;
+}
+
 namespace detail
 {
 
-// A whole number of any kind as an integer that std::cmp_equal takes: an enumeration as its underlying type, and bool
+// A whole number of any kind as an integer that std::cmp_equal accepts: an enumeration as its underlying type, and bool
 // and the character types as long long or unsigned long long.
 template <typename T>
 auto AsInteger(T value)
@@ -154,6 +173,7 @@ bool CheckEqual(const A& a, const B& b, const char* a_text, const char* b_text, 
                   "SEQLIB_CHECK_EQ compares whole numbers; use SEQLIB_CHECK for floating-point values");
 
     checks++;
+
     if (std::cmp_equal(detail::AsInteger(a), detail::AsInteger(b)))
     {
         return true;
@@ -166,8 +186,8 @@ bool CheckEqual(const A& a, const B& b, const char* a_text, const char* b_text, 
     return false;
 }
 
-// Prints the run's result and returns its exit status. After a failure, Summary prints "N check(s) failed" and returns
-// 1. Otherwise it prints "`name` tests passed" and returns 0.
+// Prints the result of the run and returns its exit status. After a failure, Summary prints "N check(s) failed" and
+// returns 1. Otherwise it prints "`name` tests passed" and returns 0.
 inline int Summary(const char* name)
 {
     if (failures)
@@ -192,9 +212,9 @@ struct Captured
 namespace detail
 {
 
-// Sets the state of the checks aside while it exists: the counts, the context, the test's name and the two streams. The
-// counts start at 0, the context and the test's name are empty, and both streams point at `out`. The destructor
-// restores the state. It does so when an exception ends the scope of the guard too.
+// Sets the state of the checks aside while it exists: the counts, the context, the name of the test and the two
+// streams. The counts start at 0, the context and the name of the test are empty, and both streams point at `out`. The
+// destructor restores the state. It does so when an exception ends the scope of the guard too.
 class StateGuard
 {
 public:
@@ -233,9 +253,9 @@ private:
 } // namespace detail
 
 // Runs `f` with the state of the checks set aside. Returns what the checks wrote while `f` ran, and the checks and
-// failures that `f` added. While `f` runs, the counts start at 0, the context and the test's name are empty, and both
-// streams write to a string. Afterwards Capture restores the counts, the context, the test's name and the streams. It
-// does so when `f` throws too. The exception then goes on to the caller.
+// failures that `f` added. While `f` runs, the counts start at 0, the context and the name of the test are empty, and
+// both streams write to a string. Afterwards Capture restores the counts, the context, the name of the test and the
+// streams. It does so when `f` throws too. The exception then goes on to the caller.
 //
 // A test of the checks, or of a runner built on them, can call Capture. The failures inside `f` then don't count among
 // the failures of the test. A lambda can store a result in a local variable, such as the exit status of a runner:
@@ -265,7 +285,7 @@ Captured Capture(F f)
     (::seqlib::testing::checks++, \
      (expression) ? static_cast<void>(0) : ::seqlib::testing::Fail(#expression, __FILE__, __LINE__))
 
-// Checks that two whole numbers are equal. A failure gives both values. SEQLIB_CHECK_EQ is an expression too.
+// Checks that two whole numbers are equal. A failure reports both values. SEQLIB_CHECK_EQ is an expression too.
 #define SEQLIB_CHECK_EQ(a, b) static_cast<void>(::seqlib::testing::CheckEqual((a), (b), #a, #b, __FILE__, __LINE__))
 
 // Like SEQLIB_CHECK and SEQLIB_CHECK_EQ, but a failed check also returns from the function that contains it.

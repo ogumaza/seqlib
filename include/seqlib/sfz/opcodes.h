@@ -1,21 +1,31 @@
 // SPDX-License-Identifier: MIT
 
-// The opcodes of an SFZ region that come from numbers alone: its tuning, its amplitude envelope and its loop. Each
-// function returns its opcodes with a space before each one. They're appended to a region's line.
+// The opcodes of an SFZ region that come from numbers alone: its tuning, its volume, its amplitude envelope and its
+// loop. Each function returns its opcodes with a space before each one. They're appended to the line of a region.
+// kEnvelopeFallDb gives the fall of the decay and the release of an amplitude envelope.
 
 #pragma once
 
 #include <cstdint>
+#include <numbers>
 #include <string>
 
 namespace seqlib::sfz
 {
 
+// The decibels that the decay and the release of an amplitude envelope fall over ampeg_decay and ampeg_release: a
+// factor of e^-8, or 8 × 20 / ln 10 dB (69.49 dB). sfzformat.com's page on ampeg_attack gives that curve.
+inline constexpr double kEnvelopeFallDb = 8.0 * 20.0 / std::numbers::ln10;
+
 // The opcodes that tune a region by `cents`: transpose for the whole semitones and tune for the cents left over. Each
-// goes out only if it isn't 0.
+// is written only if it isn't 0.
 std::string TuneOpcodes(int cents);
 
-// An amplitude envelope in SFZ's units: its times in seconds, and its sustain level in percent.
+// The volume opcode of a region `db` decibels above its sample, with 2 fractional digits. A volume that rounds to 0, or
+// NaN, returns an empty string.
+std::string VolumeOpcode(double db);
+
+// An amplitude envelope in SFZ units: its times in seconds, and its sustain level in percent.
 struct AmpEnvelope
 {
     double delay = 0.0;
@@ -26,8 +36,8 @@ struct AmpEnvelope
     double release = 0.0;
 };
 
-// The ampeg opcodes of `e`, with at most 6 fractional digits. ampeg_delay, ampeg_attack and ampeg_hold go out above 0.
-// ampeg_decay and ampeg_sustain go out together below a sustain of 100. ampeg_release always goes out.
+// The ampeg opcodes of `e`, with at most 6 fractional digits. ampeg_delay, ampeg_attack and ampeg_hold are written
+// above 0. ampeg_decay and ampeg_sustain are written together below a sustain of 100. ampeg_release is always written.
 std::string AmpEnvelopeOpcodes(const AmpEnvelope& e);
 
 // The loop opcodes: a continuous loop from sample `start` to sample `end`, the last sample in the loop, or no loop.

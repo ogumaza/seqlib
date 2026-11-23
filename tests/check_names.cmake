@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 
 # Runs seqlib_check on a file whose name has characters outside most ANSI code pages. On Windows, the tool can open
-# such a file only by its name in the wide command line. The file holds text, not MIDI. A tool that opens it reports
+# such a file only by its name in the wide command line. The file contains text, not MIDI. A tool that opens it reports
 # the missing MIDI header. A tool that can't open it reports that it can't be read.
 #
 #     cmake -DSEQLIB_CHECK=<seqlib_check> -DFOLDER=<a folder for the file> -P check_names.cmake

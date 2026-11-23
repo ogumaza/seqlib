@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// A recorder of a player's output (see recorder.h).
+// A recorder of the output of a player (see recorder.h).
 
 #include "seqlib/midi/recorder.h"
 
@@ -15,14 +15,14 @@ namespace seqlib::midi
 namespace
 {
 
-// Part `part`, or with a negative `part` the part that the track's new notes go to.
+// Part `part`, or with a negative `part` the part that the new notes of the track go to.
 uint8_t PartOf(const TrackOutput& output, int part)
 {
     return static_cast<uint8_t>(part >= 0 ? part : output.part);
 }
 
-// Stores `value` as part `part`'s last value of `kind` in `output`. Returns false, and stores nothing, when that's the
-// last value already.
+// Stores `value` as the last value of `kind` on part `part` in `output`. Returns false, and stores nothing, when that's
+// the last value already.
 bool StoreSent(TrackOutput& output, uint8_t part, EventKind kind, int value)
 {
     const auto sent = output.sent.find({part, kind});
@@ -72,7 +72,7 @@ void Recorder::Emit(Performance& perf, const TrackOutput& output, uint32_t tick,
         return;
     }
 
-    // The setting's place: before the events at the end of the tick that it goes before.
+    // The place of the setting: before the events at the end of the tick that it goes before.
     auto in_tick = [&](std::vector<TrackEvent>::iterator it)
     {
         return it != events.begin() && std::prev(it)->tick == tick;
@@ -147,8 +147,8 @@ bool Recorder::SendPreset(Performance& perf, TrackOutput& output, uint32_t tick,
 bool Recorder::SendPitch(Performance& perf, TrackOutput& output, uint32_t tick, float semitones, int part,
                          double after) const
 {
-    // The part's last pitch: 0 without an entry, and unknown with an empty one. A pitch goes out when the last one is
-    // unknown, when it has moved by more than the tolerance, and when it returns to exactly 0.
+    // The last pitch of the part: 0 without an entry, and unknown with an empty one. A pitch is recorded when the last
+    // one is unknown, when it has moved by more than the tolerance, and when it returns to exactly 0.
     const uint8_t on = PartOf(output, part);
     const auto sent = output.pitch.find(on);
     const std::optional<float> last = sent == output.pitch.end() ? std::optional<float>(0.0f) : sent->second;
@@ -185,7 +185,7 @@ void Recorder::SwitchTo(Performance& perf, TrackOutput& output, uint32_t tick, u
         return;
     }
 
-    // The old part's values go out in the order of their kinds, then its pitch.
+    // The values of the old part are sent in the order of their kinds, then its pitch.
     std::vector<std::pair<EventKind, int>> values;
     for (const auto& [key, value] : output.sent)
     {
@@ -387,6 +387,26 @@ void ClampNoteOffs(Performance& perf, uint32_t end_tick)
             }
         }
     }
+}
+
+bool StartsNote(const Performance& perf, uint32_t tick)
+{
+    const auto starts = [tick](const TrackEvent& e)
+    {
+        return e.kind == EventKind::kNoteOn && e.tick >= tick;
+    };
+    const auto any_starts = [&starts](const std::vector<TrackEvent>& events)
+    {
+        return std::ranges::any_of(events, starts);
+    };
+
+    return std::ranges::any_of(perf.tracks, any_starts);
+}
+
+void EndAt(Performance& perf, uint32_t end_tick)
+{
+    EndPassAt(perf, end_tick);
+    std::erase_if(perf.tempo, [end_tick](const Performance::Tempo& t) { return t.tick > end_tick; });
 }
 
 } // namespace seqlib::midi

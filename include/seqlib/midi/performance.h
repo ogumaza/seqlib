@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// A performance: the tempo, the notes, the controllers and the presets that a player plays on a sequence's tracks.
+// A performance: the tempo, the notes, the controllers and the presets that a player plays on the tracks of a sequence.
 // performance_writer.h writes it as MIDI.
 
 #pragma once
@@ -20,7 +20,7 @@ enum class EventKind : uint8_t
 {
     kNoteOn,     // key, value: velocity
     kNoteOff,    // key
-    kPreset,     // preset: a SoundFont preset's index, sent as CC0 = preset / 128 and program = preset % 128
+    kPreset,     // preset: the index of a SoundFont preset, sent as CC0 = preset / 128 and program = preset % 128
     kVolume,     // value: 0-127 (CC7)
     kExpression, // value: 0-127 (CC11)
     kPan,        // value: 0-127, 64 centre (CC10)
@@ -65,17 +65,18 @@ constexpr uint32_t kProgramsPerBank = 128;
 // General MIDI drum channel (channel 10).
 constexpr int kDrumChannel = 9;
 
-// An event on a track's timeline.
+// An event on the timeline of a track.
 //
-// MIDI has one set of controllers per channel. A player's channels can keep other settings than the track's later
-// notes, such as a release tail that the track has detached. Such notes go on another part of the track. The MIDI
-// writer gives each part that plays a note another channel while channels last. The writer drops the events of a part
-// without notes. The track's changes go to the part that its new notes go to. A note's events go to its part.
+// MIDI has one set of controllers per channel. A channel of a player can keep other settings than the later notes of
+// the track, such as a release tail that the track has detached. Such notes go on another part of the track. The MIDI
+// writer assigns another channel to each part that plays a note while channels last. The writer drops the events of a
+// part without notes. The changes of the track go to the part that its new notes go to. The events of a note go to its
+// part.
 //
-// An event belongs to the player's frame that its tick is processed in (Performance::frame_ticks). An event between
-// ticks, such as a pitch that a sweep reaches in a frame between them, comes `after` its tick by the fraction of a tick
-// at which its frame starts. An event after the last tick comes as many ticks after it as its frame starts, at the last
-// tempo.
+// An event belongs to the frame of the player that its tick is processed in (Performance::frame_ticks). An event
+// between ticks, such as a pitch that a sweep reaches in a frame between them, comes `after` its tick by the fraction
+// of a tick at which its frame starts. An event after the last tick comes as many ticks after it as its frame starts,
+// at the last tempo.
 struct TrackEvent
 {
     uint32_t tick = 0;
@@ -89,7 +90,7 @@ struct TrackEvent
     double after = 0;  // 0, between 0 and 1 for a frame between ticks, or more after the last tick
 };
 
-// A performance's tempo, its tracks' events, its main loop and its length.
+// The tempo of a performance, the events of its tracks, its main loop and its length.
 struct Performance
 {
     // A tempo change.
@@ -109,11 +110,11 @@ struct Performance
     std::vector<Tempo> tempo;
     std::array<std::vector<TrackEvent>, kTracks> tracks;
 
-    // Each track's name for its MIDI tracks. An empty name gives "Track <n>".
+    // The name of each track, for its MIDI tracks. An empty name becomes DefaultTrackName(t).
     std::array<std::string, kTracks> track_names;
 
-    // The start of each tick's frame, in fractional ticks. MIDI events go at these positions. Without an entry, an
-    // event goes at its tick.
+    // The start of the frame of each tick, in fractional ticks. MIDI events are placed at these positions. Without an
+    // entry, an event is placed at its tick.
     std::vector<double> frame_ticks;
 
     uint32_t end_tick = 0;
@@ -122,5 +123,11 @@ struct Performance
 
 // Returns the number of notes that `perf` plays.
 uint32_t NoteCount(const Performance& perf);
+
+// Returns the name of track `t` when the track has no name: "Track <t>".
+inline std::string DefaultTrackName(int t)
+{
+    return "Track " + std::to_string(t);
+}
 
 } // namespace seqlib::midi

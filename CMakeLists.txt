@@ -2,12 +2,12 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-project(seqlib VERSION 1.4.0 DESCRIPTION "MIDI, SoundFont 2 and SFZ files" LANGUAGES CXX)
+project(seqlib VERSION 1.5.0 DESCRIPTION "MIDI, SoundFont 2 and SFZ files" LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
 # The tests, the tools and the install rules are on when seqlib is the top-level project, and off when another project
-# includes it. CMake 3.20 lacks PROJECT_IS_TOP_LEVEL.
+# includes it. CMake 3.20 has no PROJECT_IS_TOP_LEVEL.
 if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
   set(SEQLIB_TOP_LEVEL ON)
 else()
@@ -25,13 +25,14 @@ if(SEQLIB_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # Floating-point flags that keep results the same on every platform: no FMA contraction, and SSE2 rather than x87's
-# extra precision on 32-bit x86. Clang enables FMA contraction by default on some CPUs. seqlib's sources use the flags.
-# A project whose output has to match seqlib's output on every platform can link seqlib::reproducible_fp too.
+# extra precision on 32-bit x86. Clang enables FMA contraction by default on some CPUs. The seqlib sources use the
+# flags. A project whose output has to match the output of seqlib on every platform can link seqlib::reproducible_fp
+# too.
 add_library(seqlib_reproducible_fp INTERFACE)
 add_library(seqlib::reproducible_fp ALIAS seqlib_reproducible_fp)
 set_target_properties(seqlib_reproducible_fp PROPERTIES EXPORT_NAME reproducible_fp)
 if(MSVC)
-  # clang-cl takes Clang's option through /clang:. MSVC itself doesn't contract by default.
+  # clang-cl accepts the Clang option through /clang:. MSVC itself doesn't contract by default.
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
     target_compile_options(seqlib_reproducible_fp INTERFACE /clang:-ffp-contract=off)
   endif()
@@ -42,7 +43,7 @@ else()
   endif()
 endif()
 
-# Warnings and flags for seqlib's targets.
+# Warnings and flags for the seqlib targets.
 function(seqlib_set_flags target)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /utf-8)
@@ -113,7 +114,7 @@ if(SEQLIB_BUILD_TESTS)
   target_link_libraries(seqlib_tests PRIVATE seqlib::seqlib seqlib::testing)
   target_compile_definitions(seqlib_tests PRIVATE SEQLIB_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   seqlib_set_flags(seqlib_tests)
-  # One test for each module, run by the module's name.
+  # One test for each module, run by the name of the module.
   foreach(module builder file_name loop midi_reader midi_recorder midi_writer presets sf2_reader sf2_samples sf2_writer
                  sfz_opcodes sfz_text sfz_track_file testing units wav)
     add_test(NAME seqlib_${module} COMMAND seqlib_tests ${module})

@@ -13,7 +13,6 @@
 #include <utility>
 
 #include "bytes.h"
-#include "midi/note_event.h"
 #include "midi/values.h"
 #include "seqlib/midi/encoder.h"
 #include "seqlib/read_error.h"
@@ -23,11 +22,9 @@ namespace seqlib::midi
 namespace
 {
 
-using detail::AsNoteEvent;
 using detail::kMaxDataByte;
 using detail::LoadBe16;
 using detail::LoadBe32;
-using detail::NoteEvent;
 
 std::string TrackLabel(int track)
 {
@@ -36,29 +33,25 @@ std::string TrackLabel(int track)
 
 // Reads a variable-length number at `p` and moves `p` past it. Throws ReadError if the number runs past `end` or is
 // longer than four bytes.
-uint32_t ReadVlq(std::span<const uint8_t> d, std::size_t& p, std::size_t end)
+uint32_t ReadTrackVlq(std::span<const uint8_t> d, std::size_t& p, std::size_t end)
 {
     const std::size_t start = p;
-    uint32_t value = 0;
-    for (int i = 0; i < 4; i++)
+    const std::optional<uint32_t> value = ReadVlq(d.first(end), p);
+    if (value)
     {
-        if (p >= end)
-        {
-            throw ReadError(start, "variable-length number runs past the end of its track");
-        }
+        return *value;
+    }
 
-        const uint8_t b = d[p++];
-        value = value << 7 | (b & 0x7f);
-        if (!(b & 0x80))
-        {
-            return value;
-        }
+    // ReadVlq reads four bytes of a number that is too long, and fewer of one that runs past the end.
+    if (p - start < 4)
+    {
+        throw ReadError(start, "variable-length number runs past the end of its track");
     }
 
     throw ReadError(start, "variable-length number longer than four bytes");
 }
 
-// Returns the number of data bytes that follow a channel message's status byte.
+// Returns the number of data bytes that follow the status byte of a channel message.
 std::size_t DataBytes(uint8_t status_byte)
 {
     const int kind = status_byte & 0xF0;
@@ -98,8 +91,8 @@ void AddTrackProblems(const TrackFindings& found, int index, std::vector<std::st
     }
 }
 
-// Reads the events of track chunk `index`. The chunk's data runs from `begin` to `end`. Adds a line to `problems`, if
-// it isn't null, for running status, a data byte above 127, and an end-of-track event that's missing or not last.
+// Reads the events of track chunk `index`. The data of the chunk runs from `begin` to `end`. Adds a line to `problems`,
+// if it isn't null, for running status, a data byte above 127, and an end-of-track event that's missing or not last.
 Track ReadTrack(std::span<const uint8_t> d, std::size_t begin, std::size_t end, int index,
                 std::vector<std::string>* problems)
 {
@@ -110,7 +103,7 @@ Track ReadTrack(std::span<const uint8_t> d, std::size_t begin, std::size_t end, 
     std::size_t p = begin;
     while (p < end)
     {
-        tick += ReadVlq(d, p, end);
+        tick += ReadTrackVlq(d, p, end);
         if (p >= end)
         {
             throw ReadError(p, "event runs past the end of its track");
@@ -149,7 +142,7 @@ Track ReadTrack(std::span<const uint8_t> d, std::size_t begin, std::size_t end, 
 
             const bool end_of_track = is_meta && d[p] == meta::kEndOfTrack;
             p += is_meta ? 1 : 0;
-            const uint32_t length = ReadVlq(d, p, end);
+            const uint32_t length = ReadTrackVlq(d, p, end);
             if (length > end - p)
             {
                 throw ReadError(at, "event runs past the end of its track");
@@ -270,6 +263,17 @@ bool IsMeta(const Event& e, uint8_t type)
     return e.bytes.size() >= 2 && e.bytes[0] == status::kMeta && e.bytes[1] == type;
 }
 
+// Sorts `items`, events or tempo changes, by their ticks. Items of the same tick keep their order.
+template <typename T>
+void SortByTick(std::vector<T>& items)
+{
+    const auto earlier = [](const T& a, const T& b)
+    {
+        return a.tick < b.tick;
+    };
+    std::stable_sort(items.begin(), items.end(), earlier);
+}
+
 } // namespace
 
 std::vector<Event> File::Find(uint8_t status) const
@@ -286,13 +290,25 @@ std::vector<Event> File::Find(uint8_t status) const
         }
     }
 
-    const auto earlier = [](const Event& a, const Event& b)
-    {
-        return a.tick < b.tick;
-    };
-    std::stable_sort(found.begin(), found.end(), earlier);
+    SortByTick(found);
 
     return found;
+}
+
+std::optional<uint32_t> ReadVlq(std::span<const uint8_t> data, std::size_t& at)
+{
+    uint32_t value = 0;
+    for (int i = 0; i < 4 && at < data.size(); i++)
+    {
+        const uint8_t b = data[at++];
+        value = value << 7 | (b & 0x7f);
+        if (!(b & 0x80))
+        {
+            return value;
+        }
+    }
+
+    return std::nullopt;
 }
 
 File Read(std::span<const uint8_t> data)
@@ -418,11 +434,7 @@ std::vector<Tempo> Tempos(const File& file)
         }
     }
 
-    const auto earlier = [](const Tempo& a, const Tempo& b)
-    {
-        return a.tick < b.tick;
-    };
-    std::stable_sort(tempos.begin(), tempos.end(), earlier);
+    SortByTick(tempos);
 
     return tempos;
 }

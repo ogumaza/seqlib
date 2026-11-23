@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 
-// Golden tests for seqlib/sfz/opcodes.h. The expected text is fixed: a change to it is a change of seqlib's output.
+// Golden tests for seqlib/sfz/opcodes.h. The expected text is fixed: a change to it changes the output of seqlib.
 
+#include <cmath>
+#include <limits>
 #include <string>
 
 #include "seqlib/sfz/opcodes.h"
@@ -19,6 +21,25 @@ SEQLIB_TEST(sfz_opcodes, TuneOpcodes)
     SEQLIB_CHECK(sfz::TuneOpcodes(1200) == " transpose=12");
     SEQLIB_CHECK(sfz::TuneOpcodes(150) == " transpose=1 tune=50");
     SEQLIB_CHECK(sfz::TuneOpcodes(-250) == " transpose=-2 tune=-50");
+}
+
+SEQLIB_TEST(sfz_opcodes, VolumeOpcode)
+{
+    SEQLIB_CHECK(sfz::VolumeOpcode(0.0).empty());
+    SEQLIB_CHECK(sfz::VolumeOpcode(0.0049).empty());
+    SEQLIB_CHECK(sfz::VolumeOpcode(-0.0049).empty());
+    SEQLIB_CHECK(sfz::VolumeOpcode(0.005) == " volume=0.01");
+    SEQLIB_CHECK(sfz::VolumeOpcode(-6.0206) == " volume=-6.02");
+    SEQLIB_CHECK(sfz::VolumeOpcode(-144.0) == " volume=-144");
+    SEQLIB_CHECK(sfz::VolumeOpcode(std::numeric_limits<double>::quiet_NaN()).empty());
+}
+
+SEQLIB_TEST(sfz_opcodes, EnvelopeFallIsAFactorOfEMinus8)
+{
+    const double kFactor = std::pow(10.0, -sfz::kEnvelopeFallDb / 20.0);
+
+    SEQLIB_CHECK(std::abs(kFactor - std::exp(-8.0)) < 1e-15);
+    SEQLIB_CHECK(std::abs(sfz::kEnvelopeFallDb - 69.4871) < 1e-4);
 }
 
 SEQLIB_TEST(sfz_opcodes, AmpEnvelopeOpcodesLeaveOutDefaults)
