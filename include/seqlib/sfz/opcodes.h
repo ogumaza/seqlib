@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 
-// The opcodes of an SFZ region that come from numbers alone: its tuning, its volume, its amplitude envelope and its
-// loop. Each function returns its opcodes with a space before each one. They're appended to the line of a region.
-// kEnvelopeFallDb gives the fall of the decay and the release of an amplitude envelope.
+// The opcodes of an SFZ region that come from numbers alone: its tuning, its volume, its amplitude envelope, its
+// velocity curve and its loop. Each function returns its opcodes with a space before each one. They're appended to the
+// line of a region. kEnvelopeFallDb gives the fall of the decay and the release of an amplitude envelope.
 
 #pragma once
 
 #include <cstdint>
 #include <numbers>
+#include <span>
 #include <string>
 
 namespace seqlib::sfz
@@ -39,6 +40,17 @@ struct AmpEnvelope
 // The ampeg opcodes of `e`, with at most 6 fractional digits. ampeg_delay, ampeg_attack and ampeg_hold are written
 // above 0. ampeg_decay and ampeg_sustain are written together below a sustain of 100. ampeg_release is always written.
 std::string AmpEnvelopeOpcodes(const AmpEnvelope& e);
+
+// A point of a region's velocity curve: a velocity from 1 to 127, and the region's gain there in amplitude.
+struct VelocityPoint
+{
+    int velocity = 127;
+    double gain = 1.0;
+};
+
+// The amp_velcurve_N opcodes of `points`, in their order, with the gains at 6 fractional digits. sfzformat.com's page
+// on amp_velcurve_N gives the curve from 0 at velocity 0 to 1 at velocity 127, with straight lines between the points.
+std::string AmpVelcurveOpcodes(std::span<const VelocityPoint> points);
 
 // The loop opcodes: a continuous loop from sample `start` to sample `end`, the last sample in the loop, or no loop.
 std::string LoopOpcodes(bool loop, uint32_t start, uint32_t end);

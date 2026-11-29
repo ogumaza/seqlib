@@ -5,6 +5,7 @@
 #include "seqlib/sfz/opcodes.h"
 
 #include <cmath>
+#include <span>
 #include <string>
 
 #include "seqlib/sfz/text.h"
@@ -58,6 +59,17 @@ std::string AmpEnvelopeOpcodes(const AmpEnvelope& e)
         s += " ampeg_decay=" + Number(e.decay, 6) + " ampeg_sustain=" + Number(e.sustain, 6);
     }
     s += " ampeg_release=" + Number(e.release, 6);
+
+    return s;
+}
+
+std::string AmpVelcurveOpcodes(std::span<const VelocityPoint> points)
+{
+    std::string s;
+    for (const VelocityPoint& point : points)
+    {
+        s += " amp_velcurve_" + std::to_string(point.velocity) + "=" + Number(point.gain, 6);
+    }
 
     return s;
 }

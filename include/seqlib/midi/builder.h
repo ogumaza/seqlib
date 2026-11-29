@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <numbers>
 #include <string>
 #include <vector>
 
@@ -17,9 +18,16 @@
 namespace seqlib::midi
 {
 
+// The amplitude of the loudest centred voice, at levels of 127 on each side (full scale 1): √2 × 127/128.
+// LevelsToControllers() gives it CC11 = 127. A SoundFont player with the default modulators and the sine and cosine
+// pan law then plays the sides of a voice at the levels `left` and `right` (full scale 128) at left / 128 /
+// kLoudestCentred and right / 128 / kLoudestCentred of the zone's sample, before the controllers' rounding.
+inline constexpr double kLoudestCentred = std::numbers::sqrt2 * 127.0 / 128.0;
+
 // Sets CC10 and CC11 for the levels `left` and `right` (full scale 128). CC11 sets the loudness. Under the SF2 default
 // modulator, a controller value c scales the amplitude by (c/127)^2. CC10 sets the ratio between the sides, for a
-// constant-power pan law. When both levels are 0, only CC11 changes.
+// constant-power pan law. When both levels are 0, only CC11 changes. Levels of 127 on each side give CC11 = 127
+// (kLoudestCentred).
 void LevelsToControllers(double left, double right, int& cc10, int& cc11);
 
 // Returns the pitch bend value, from 0 to 16383 with the centre at 8192, of a bend by `fraction` of the bend range:

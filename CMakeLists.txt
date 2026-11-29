@@ -2,7 +2,7 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-project(seqlib VERSION 1.5.0 DESCRIPTION "MIDI, SoundFont 2 and SFZ files" LANGUAGES CXX)
+project(seqlib VERSION 2.0.0 DESCRIPTION "MIDI, SoundFont 2 and SFZ files" LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
@@ -66,6 +66,7 @@ add_library(seqlib STATIC
   src/sf2/presets.cpp
   src/sf2/reader.cpp
   src/sf2/samples.cpp
+  src/sf2/sources.cpp
   src/sf2/units.cpp
   src/sf2/writer.cpp
   src/sfz/opcodes.cpp
@@ -102,6 +103,7 @@ if(SEQLIB_BUILD_TESTS)
     tests/presets_test.cpp
     tests/sf2_reader_test.cpp
     tests/sf2_samples_test.cpp
+    tests/sf2_sources_test.cpp
     tests/sf2_writer_test.cpp
     tests/sfz_opcodes_test.cpp
     tests/sfz_text_test.cpp
@@ -115,8 +117,8 @@ if(SEQLIB_BUILD_TESTS)
   target_compile_definitions(seqlib_tests PRIVATE SEQLIB_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   seqlib_set_flags(seqlib_tests)
   # One test for each module, run by the name of the module.
-  foreach(module builder file_name loop midi_reader midi_recorder midi_writer presets sf2_reader sf2_samples sf2_writer
-                 sfz_opcodes sfz_text sfz_track_file testing units wav)
+  foreach(module builder file_name loop midi_reader midi_recorder midi_writer presets sf2_reader sf2_samples sf2_sources
+                 sf2_writer sfz_opcodes sfz_text sfz_track_file testing units wav)
     add_test(NAME seqlib_${module} COMMAND seqlib_tests ${module})
   endforeach()
 endif()

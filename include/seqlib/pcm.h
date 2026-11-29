@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// Decoded 16-bit PCM: the samples that wav.h writes and reads, and that loop.h prepares for SoundFont 2 and SFZ files.
+// Decoded 16-bit PCM: the samples that wav.h writes, and that loop.h prepares for SoundFont 2 and SFZ files.
 
 #pragma once
 

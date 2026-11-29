@@ -57,7 +57,6 @@ void LevelsToControllers(double left, double right, int& cc10, int& cc11)
                           kMaxDataByte);
     }
 
-    const double kLoudestCentred = std::sqrt(2.0) * 127.0 / 128.0; // amplitude of the loudest centred voice
     cc11 = std::clamp(static_cast<int>(std::lround(kMaxDataByte * std::sqrt(amp / kLoudestCentred))), 0, kMaxDataByte);
 }
 

@@ -66,6 +66,15 @@ SEQLIB_TEST(sfz_opcodes, AmpEnvelopeOpcodesDecayGoesWithSustain)
                  " ampeg_decay=0 ampeg_sustain=0 ampeg_release=0");
 }
 
+SEQLIB_TEST(sfz_opcodes, AmpVelcurveOpcodes)
+{
+    const sfz::VelocityPoint kPoints[] = {{1, 0.0001234567}, {64, 0.25}, {100, 2.0 / 3.0}};
+
+    SEQLIB_CHECK(sfz::AmpVelcurveOpcodes({}).empty());
+    SEQLIB_CHECK(sfz::AmpVelcurveOpcodes(kPoints) ==
+                 " amp_velcurve_1=0.000123 amp_velcurve_64=0.25 amp_velcurve_100=0.666667");
+}
+
 SEQLIB_TEST(sfz_opcodes, LoopOpcodes)
 {
     SEQLIB_CHECK(sfz::LoopOpcodes(false, 8, 39) == " loop_mode=no_loop");

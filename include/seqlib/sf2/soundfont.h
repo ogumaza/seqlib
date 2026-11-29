@@ -137,8 +137,9 @@ struct Modulator
 
 // The sources of the default modulators of SoundFont 2.01 and of FluidSynth, built from the Source flags. A source
 // without a curve flag is linear, a source without kBipolar is unipolar, and a source without kNegative is positive.
-inline constexpr uint16_t kSrcVelocityLinearNegative = kNoteOnVelocity | kNegative; // 0x0102
-inline constexpr uint16_t kSrcVelocitySwitch = kNoteOnVelocity | kSwitch;           // 0x0C02
+inline constexpr uint16_t kSrcVelocityLinearNegative = kNoteOnVelocity | kNegative;             // 0x0102
+inline constexpr uint16_t kSrcVelocityConcaveNegative = kNoteOnVelocity | kNegative | kConcave; // 0x0502
+inline constexpr uint16_t kSrcVelocitySwitch = kNoteOnVelocity | kSwitch;                       // 0x0C02
 inline constexpr uint16_t kSrcModWheel = kController | 1;                           // 0x0081: CC1
 inline constexpr uint16_t kSrcPan = kController | kBipolar | 10;                    // 0x028A: CC10
 inline constexpr uint16_t kSrcPitchWheel = kPitchWheel | kBipolar;                  // 0x020E
@@ -154,6 +155,15 @@ inline constexpr uint16_t kSrcPitchWheelSensitivity = kPitchWheelSensitivity;   
 // lists Initial Attenuation as the destination of the default modulator. The title and the text of the section name the
 // pan.
 inline constexpr Modulator kCc10ToPan = {kSrcPan, kPan, 500, kNoController, kLinear};
+
+// The amount in centibels of the default modulator from the note-on velocity to initialAttenuation (section 8.4.1).
+inline constexpr int16_t kDefaultVelocityAttenuation = 960;
+
+// The default modulator from the note-on velocity to initialAttenuation (section 8.4.1): the negative concave velocity
+// with kDefaultVelocityAttenuation. A zone's modulator with the same source, destination, amount source and transform
+// replaces it (section 9.5.1).
+inline constexpr Modulator kVelocityToAttenuation = {kSrcVelocityConcaveNegative, kInitialAttenuation,
+                                                     kDefaultVelocityAttenuation, kNoController, kLinear};
 
 // The modulators that a global zone starts with. They turn off the velocity filter, set the full range of the pitch
 // wheel and set the pan range of CC10 that most synthesizers use. A modulator of a zone replaces the default modulator

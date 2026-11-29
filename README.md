@@ -26,7 +26,8 @@ seqlib depends on nothing but the C++ standard library.
   settings of the old part to the new part.
 - **MIDI file building** (`seqlib/midi/builder.h`): tracks whose events can be added in any order. At one tick, events
   sort by step and then by kind. A track can be retimed. `LevelsToControllers` turns left and right levels into pan and
-  expression. `PitchWheelValue` turns a fraction of the bend range into the value of a pitch bend.
+  expression, and `kLoudestCentred` gives the level that a SoundFont player then plays. `PitchWheelValue` turns a
+  fraction of the bend range into the value of a pitch bend.
 - **MIDI controllers** (`seqlib/midi/controllers.h`): the numbers of the controllers that the builder and the
   performance writer send.
 - **SoundFont 2 writing** (`seqlib/sf2/soundfont.h`, `seqlib/sf2/writer.h`): samples, instruments, presets, zones,
@@ -42,18 +43,19 @@ seqlib depends on nothing but the C++ standard library.
   stores it. `AbsoluteCents` converts a frequency to absolute cents without the limits of the LFO generators. The
   header also gives the ranges of the envelope generators, the largest attenuation and the fall of the decay and the
   release of a volume envelope.
+- **SoundFont modulator sources** (`seqlib/sf2/sources.h`): the concave and convex curves, and the value of a source by
+  its direction, its polarity and its curve type. `soundfont.h` gives the negative concave velocity source and the
+  default modulator from the velocity to the attenuation.
 - **SFZ text** (`seqlib/sfz/text.h`): numbers, controller curves and comments.
-- **SFZ opcodes** (`seqlib/sfz/opcodes.h`): the tuning, volume, amplitude envelope and loop of a region, and the fall
-  of the decay and the release of an amplitude envelope.
+- **SFZ opcodes** (`seqlib/sfz/opcodes.h`): the tuning, volume, amplitude envelope, velocity curve and loop of a region,
+  and the fall of the decay and the release of an amplitude envelope.
 - **SFZ track files** (`seqlib/sfz/track_file.h`): the SFZ files of a sequence, one for each track that has a MIDI
   channel. `TrackFiles` writes the parts of each file that don't depend on the instrument model, such as the pan curve.
   A hook adds the rest: other controller curves, opcodes and the regions of each preset. A program that writes track
   files itself can use `ControlHeader` and `GlobalHeader` for the `<control>` and `<global>` headers.
-- **PCM** (`seqlib/pcm.h`): 16-bit channels of the same length, with a loop. The WAV writer and reader and the loop
-  functions use it.
-- **WAV files** (`seqlib/wav.h`): a writer of 16-bit PCM with any number of channels, and a loop in a `smpl` chunk. A
-  reader of PCM of up to 32 bits and of 32-bit or 64-bit floating point, in the plain or the extensible form. It returns
-  16-bit channels, the rate and the first loop of a `smpl` chunk.
+- **PCM** (`seqlib/pcm.h`): 16-bit channels of the same length, with a loop. The WAV writer and the loop functions use
+  it.
+- **WAV files** (`seqlib/wav.h`): a writer of 16-bit PCM with any number of channels, and a loop in a `smpl` chunk.
 - **Loops** (`seqlib/loop.h`): the loop of a sample unrolled to meet the requirements of SoundFont players and sfizz.
   Playback stays the same.
 - **File names** (`seqlib/file_name.h`): names that are valid on Windows, macOS and Linux, with rules for trailing dots
@@ -136,7 +138,7 @@ FetchContent_Declare(seqlib GIT_REPOSITORY <the URL of the seqlib repository> GI
 FetchContent_MakeAvailable(seqlib)
 
 # Or installed with `cmake --install build`:
-find_package(seqlib 1.0 REQUIRED)
+find_package(seqlib 2.0 REQUIRED)
 
 target_link_libraries(your_program PRIVATE seqlib::seqlib)
 ```
@@ -205,8 +207,8 @@ for (const std::string& problem : sf2::Check(bank))
 
 ## Versions
 
-seqlib uses semantic version numbers. The version file of the CMake package accepts any 1.x release for
-`find_package(seqlib 1.0)`.
+seqlib uses semantic version numbers. The version file of the CMake package accepts any 2.x release for
+`find_package(seqlib 2.0)`.
 
 ## Licence
 
