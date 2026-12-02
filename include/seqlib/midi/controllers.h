@@ -37,6 +37,8 @@ constexpr int kRpnMsb = 101;
 constexpr int kLoopStart = 111;
 
 constexpr int kAllSoundOff = 120;
+constexpr int kResetAllControllers = 121;
+constexpr int kAllNotesOff = 123;
 constexpr int kMonoOn = 126;
 constexpr int kPolyOn = 127;
 

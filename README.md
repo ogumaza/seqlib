@@ -210,6 +210,17 @@ for (const std::string& problem : sf2::Check(bank))
 seqlib uses semantic version numbers. The version file of the CMake package accepts any 2.x release for
 `find_package(seqlib 2.0)`.
 
+## Credits
+
+- [MIDI 1.0 Detailed Specification](https://midi.org/midi-1-0-core-specifications) and
+  [Standard MIDI Files](https://midi.org/standard-midi-files-specification), by the MIDI Association
+- [General MIDI 2](https://midi.org/general-midi-2), by the MIDI Association
+- RP-036, the default pan curve, by the MIDI Association
+- SoundFont 2.04 specification, by E-mu Systems
+- [SFZ Format](https://sfzformat.com/), the documentation of the SFZ opcodes
+- [FluidSynth](https://www.fluidsynth.org/), by Peter Hanappe and the FluidSynth developers (reference only, no code
+  used)
+
 ## Licence
 
 seqlib is released under the MIT licence. See `LICENSE`.

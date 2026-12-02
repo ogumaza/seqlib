@@ -54,7 +54,7 @@ uint32_t ReadTrackVlq(std::span<const uint8_t> d, std::size_t& p, std::size_t en
 // Returns the number of data bytes that follow the status byte of a channel message.
 std::size_t DataBytes(uint8_t status_byte)
 {
-    const int kind = status_byte & 0xF0;
+    const int kind = status_byte & status::kKindMask;
     return kind == status::kProgram || kind == status::kChannelPressure ? 1 : 2;
 }
 
@@ -403,9 +403,10 @@ std::vector<Bend> Bends(const File& file)
     {
         for (const Event& e : file.tracks[t].events)
         {
-            if ((e.bytes[0] & 0xF0) == status::kPitchBend)
+            if ((e.bytes[0] & status::kKindMask) == status::kPitchBend)
             {
-                bends.push_back({static_cast<int>(t), e.bytes[0] & 0x0F, e.tick, e.bytes[1] | e.bytes[2] << 7});
+                bends.push_back(
+                    {static_cast<int>(t), e.bytes[0] & status::kChannelMask, e.tick, e.bytes[1] | e.bytes[2] << 7});
             }
         }
     }

@@ -29,6 +29,10 @@ constexpr uint8_t kSysEx = 0xF0;
 constexpr uint8_t kSysExEnd = 0xF7; // in a file, also the start of an escape event
 constexpr uint8_t kMeta = 0xFF;     // in a file, the start of a meta event
 
+// The halves of a channel message's status byte: the kind of message, and the channel.
+constexpr uint8_t kKindMask = 0xF0;
+constexpr uint8_t kChannelMask = 0x0F;
+
 } // namespace status
 
 // Meta events: their types (the byte after the 0xFF of a meta event), and values that seqlib writes in them.

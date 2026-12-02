@@ -97,14 +97,14 @@ inline std::optional<NoteEvent> AsNoteEvent(std::span<const uint8_t> bytes)
         return std::nullopt;
     }
 
-    const int kind = bytes[0] & 0xF0;
+    const int kind = bytes[0] & status::kKindMask;
     if (kind != status::kNoteOff && kind != status::kNoteOn)
     {
         return std::nullopt;
     }
 
     const int velocity = bytes[2];
-    return NoteEvent{kind == status::kNoteOn && velocity > 0, bytes[0] & 0x0F, bytes[1], velocity};
+    return NoteEvent{kind == status::kNoteOn && velocity > 0, bytes[0] & status::kChannelMask, bytes[1], velocity};
 }
 
 // Returns the notes of each track, in the order of their note-offs, track by track. A note-off ends the earliest note
