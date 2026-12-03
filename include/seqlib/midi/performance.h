@@ -90,7 +90,7 @@ struct TrackEvent
     double after = 0;  // 0, between 0 and 1 for a frame between ticks, or more after the last tick
 };
 
-// The tempo of a performance, the events of its tracks, its main loop and its length.
+// The tempo of a performance, the events of its tracks, its main loop, its length and its reverb times.
 struct Performance
 {
     // A tempo change.
@@ -98,6 +98,13 @@ struct Performance
     {
         uint32_t tick = 0;
         double bpm = 120.0; // quarter notes (`timebase` ticks) per minute
+    };
+
+    // A change of the reverb time: the time in seconds in which the reverb falls by 60 dB.
+    struct ReverbTime
+    {
+        uint32_t tick = 0;
+        double seconds = 0;
     };
 
     // The main loop, in ticks.
@@ -119,10 +126,21 @@ struct Performance
 
     uint32_t end_tick = 0;
     std::optional<Loop> loop; // if it loops
+
+    // The reverb times, in order of tick (see reverb.h). The first counts from tick 0. Without one, the reverb has the
+    // default of the player.
+    std::vector<ReverbTime> reverb_times;
 };
 
 // Returns the number of notes that `perf` plays.
 uint32_t NoteCount(const Performance& perf);
+
+// Returns true if a MIDI file marks `loop`: it ends after it starts. The performance writer and the reverb messages
+// ignore any other loop.
+inline bool MarksLoop(const std::optional<Performance::Loop>& loop)
+{
+    return loop && loop->end > loop->start;
+}
 
 // Returns the name of track `t` when the track has no name: "Track <t>".
 inline std::string DefaultTrackName(int t)

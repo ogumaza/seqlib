@@ -8,9 +8,10 @@ seqlib depends on nothing but the C++ standard library.
 
 ## What it does
 
-- **MIDI encoding** (`seqlib/midi/encoder.h`): variable-length quantities, header and track chunks, and a track encoder
-  for events in time order. A gap too long for one delta time is split with empty text events. The namespaces `status`
-  and `meta` name the status bytes and the types of meta events.
+- **MIDI encoding** (`seqlib/midi/encoder.h`): variable-length quantities, header and track chunks, and a track
+  encoder for events in time order. `UniversalRealTime` gives the bytes of a Universal Real Time message, and
+  `SysExEvent` the event that stores a system exclusive message. A gap too long for one delta time is split with empty
+  text events. The namespaces `status` and `meta` name the status bytes and the types of meta events.
 - **Performance to MIDI** (`seqlib/midi/performance.h`, `seqlib/midi/performance_writer.h`): `WriteMidi` writes a format
   1 file from a `Performance` of up to 16 tracks. It assigns a MIDI channel to each track, and puts notes with other
   settings on another part with another channel. Overlapping notes of one key go on extra channels (layers) while
@@ -18,7 +19,7 @@ seqlib depends on nothing but the C++ standard library.
   largest bend that the track plays. It writes loop markers (`loopStart` and `loopEnd`, and CC111 at the start of the
   loop). Events can be timed to the frames of a player, between the ticks of the sequence. `kTracks`, `kKeys` and
   `kProgramsPerBank` are the numbers of tracks, of keys and of programs in a bank. `DefaultTrackName` gives the name
-  of a track that has none.
+  of a track that has none. `MarksLoop` tests whether a loop gets markers.
 - **Recording a performance** (`seqlib/midi/recorder.h`): a `Recorder` that puts the notes, settings, presets, pitch and
   tempo of a sequence player on the tracks of a `Performance`, at the ticks of the sequence and between them. A setting
   goes before the note-ons at the end of its tick. Only a change is recorded. A track can switch its new notes to
@@ -28,6 +29,12 @@ seqlib depends on nothing but the C++ standard library.
   sort by step and then by kind. A track can be retimed. `LevelsToControllers` turns left and right levels into pan and
   expression, and `kLoudestCentred` gives the level that a SoundFont player then plays. `PitchWheelValue` turns a
   fraction of the bend range into the value of a pitch bend.
+- **Reverb time** (`seqlib/midi/reverb.h`): the Reverb Type and Reverb Time messages of General MIDI 2. A `Performance`
+  can list the times of its reverb, and `WriteMidi` writes them. `TrackBuilder::ReverbTimes` adds them to a track. If a
+  loop ends with another time than it starts with, the time of the start comes again there. `MeasureReverbTime` gives
+  the time of an effect from its response to an impulse: the decay of its low range, around 250 Hz.
+  `EnergyDecayTime` gives the time of any decay of energy. Both give no time if the last tenth of the response contains
+  too much of its energy. `reverb.h` lists what else they give no time for, and what they can't detect.
 - **MIDI controllers** (`seqlib/midi/controllers.h`): the numbers of the controllers that the builder and the
   performance writer send.
 - **SoundFont 2 writing** (`seqlib/sf2/soundfont.h`, `seqlib/sf2/writer.h`): samples, instruments, presets, zones,
@@ -43,6 +50,11 @@ seqlib depends on nothing but the C++ standard library.
   stores it. `AbsoluteCents` converts a frequency to absolute cents without the limits of the LFO generators. The
   header also gives the ranges of the envelope generators, the largest attenuation and the fall of the decay and the
   release of a volume envelope.
+- **Envelope falls** (`seqlib/envelope_fall.h`): the fit of a fall in volume to a SoundFont or SFZ decay or release,
+  which falls in a straight line of decibels. A straight line of amplitude to silence gets a stage with its energy, so
+  that a note keeps its loudness. Another fall to silence gets a hold and a decay by least squares, or a release by the
+  time of its first 14 dB. `LineCrossingRate` gives that release for a straight line. The falls are straight lines of
+  amplitude between points, or levels sampled at a fixed step.
 - **SoundFont modulator sources** (`seqlib/sf2/sources.h`): the concave and convex curves, and the value of a source by
   its direction, its polarity and its curve type. `soundfont.h` gives the negative concave velocity source and the
   default modulator from the velocity to the attenuation.
@@ -218,6 +230,7 @@ seqlib uses semantic version numbers. The version file of the CMake package acce
 - RP-036, the default pan curve, by the MIDI Association
 - SoundFont 2.04 specification, by E-mu Systems
 - [SFZ Format](https://sfzformat.com/), the documentation of the SFZ opcodes
+- [Audio EQ Cookbook](https://www.w3.org/TR/audio-eq-cookbook/), by Robert Bristow-Johnson
 - [FluidSynth](https://www.fluidsynth.org/), by Peter Hanappe and the FluidSynth developers (reference only, no code
   used)
 

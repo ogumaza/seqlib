@@ -5,12 +5,14 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "midi_writer_cases.h"
 #include "seqlib/midi/encoder.h"
+#include "seqlib/midi/performance.h"
 #include "seqlib/midi/performance_writer.h"
 #include "seqlib/midi/reader.h"
 #include "test.h"
@@ -159,6 +161,18 @@ SEQLIB_TEST(midi_writer, NoteCountCountsNoteOns)
     const uint32_t notes = midi::NoteCount(perf);
 
     SEQLIB_CHECK(notes == 17);
+}
+
+// A loop gets markers if it ends after it starts.
+SEQLIB_TEST(midi_writer, OnlyALoopThatEndsAfterItStartsGetsMarkers)
+{
+    using Loop = midi::Performance::Loop;
+
+    SEQLIB_CHECK(!midi::MarksLoop(std::nullopt));
+    SEQLIB_CHECK(midi::MarksLoop(Loop{100, 101}));
+    SEQLIB_CHECK(midi::MarksLoop(Loop{0, 300}));
+    SEQLIB_CHECK(!midi::MarksLoop(Loop{100, 100}));
+    SEQLIB_CHECK(!midi::MarksLoop(Loop{101, 100}));
 }
 
 // Returns a performance of `tracks` tracks. Each plays one note on its first part, after a preset with its index.

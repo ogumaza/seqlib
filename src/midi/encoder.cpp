@@ -6,8 +6,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 
 #include "bytes.h"
+#include "midi/values.h"
 
 namespace seqlib::midi
 {
@@ -15,6 +17,23 @@ namespace seqlib::midi
 using detail::AppendBe16;
 using detail::AppendBe32;
 using detail::AppendFourcc;
+using detail::kMaxDataByte;
+
+namespace
+{
+
+// Throws std::invalid_argument for a system exclusive message that doesn't start with F0 and end with F7, or that has a
+// byte above 127 between them.
+void CheckSysEx(std::span<const uint8_t> message)
+{
+    const bool framed = message.size() >= 2 && message.front() == status::kSysEx && message.back() == status::kSysExEnd;
+    if (!framed || std::any_of(message.begin() + 1, message.end() - 1, [](uint8_t b) { return b > kMaxDataByte; }))
+    {
+        throw std::invalid_argument("a system exclusive message runs from F0 to F7 with only data bytes between them");
+    }
+}
+
+} // namespace
 
 void AppendVlq(std::vector<uint8_t>& out, uint32_t v)
 {
@@ -65,6 +84,30 @@ std::vector<uint8_t> TempoEvent(uint32_t micros_per_quarter)
             static_cast<uint8_t>(micros_per_quarter >> 16),
             static_cast<uint8_t>(micros_per_quarter >> 8),
             static_cast<uint8_t>(micros_per_quarter)};
+}
+
+std::vector<uint8_t> UniversalRealTime(uint8_t sub_id_1, uint8_t sub_id_2, std::initializer_list<uint8_t> data)
+{
+    constexpr uint8_t kRealTime = 0x7F;
+    constexpr uint8_t kEveryDevice = 0x7F;
+
+    std::vector<uint8_t> message = {status::kSysEx, kRealTime, kEveryDevice, sub_id_1, sub_id_2};
+    message.insert(message.end(), data.begin(), data.end());
+    message.push_back(status::kSysExEnd);
+    CheckSysEx(message);
+
+    return message;
+}
+
+std::vector<uint8_t> SysExEvent(std::span<const uint8_t> message)
+{
+    CheckSysEx(message);
+
+    std::vector<uint8_t> bytes = {status::kSysEx};
+    AppendVlq(bytes, static_cast<uint32_t>(message.size() - 1));
+    bytes.insert(bytes.end(), message.begin() + 1, message.end());
+
+    return bytes;
 }
 
 void TrackEncoder::Event(uint64_t tick, std::initializer_list<uint8_t> bytes)

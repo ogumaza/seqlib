@@ -20,6 +20,7 @@
 #include "seqlib/midi/builder.h"
 #include "seqlib/midi/controllers.h"
 #include "seqlib/midi/encoder.h"
+#include "seqlib/midi/reverb.h"
 
 namespace seqlib::midi
 {
@@ -59,13 +60,6 @@ uint32_t TickScale(const Performance& perf)
     return (kMinDivision + timebase - 1) / timebase;
 }
 
-// Returns true if `perf` has a loop that the file marks: one that ends after it starts. The writer ignores any other
-// loop, in the markers and in the timing of events.
-bool MarksLoop(const Performance& perf)
-{
-    return perf.loop && perf.loop->end > perf.loop->start;
-}
-
 // Maps performance tick `tick` to a MIDI tick. A player processes ticks within its frames, and its changes sound from a
 // frame boundary. Places MIDI events at the start of the frame of their tick (Performance::frame_ticks), or of their
 // frame between ticks (TrackEvent::after), rounded to the nearest MIDI tick. `timing` sets whether the start of a frame
@@ -88,7 +82,7 @@ uint64_t EventTick(const Performance& perf, FrameTiming timing, uint32_t tick, d
         midi_tick = timing == FrameTiming::kFrameStart ? frame_tick : std::min(midi_tick, frame_tick);
     }
 
-    if (MarksLoop(perf))
+    if (MarksLoop(perf.loop))
     {
         for (const uint32_t marker : {perf.loop->start, perf.loop->end})
         {
@@ -260,8 +254,8 @@ std::array<PartChannels, kTracks> AssignChannels(const Performance& perf)
     return channels;
 }
 
-// Writes the conductor track: title, tempo and loop markers. CC111 marks loop start for RPG Maker players; "loopStart"
-// and "loopEnd" serve other players.
+// Writes the conductor track: title, tempo, reverb times and loop markers. CC111 marks loop start for RPG Maker
+// players; "loopStart" and "loopEnd" serve other players.
 TrackEncoder ConductorTrack(const Performance& perf, const std::string& title,
                             const std::array<PartChannels, kTracks>& channels)
 {
@@ -289,10 +283,28 @@ TrackEncoder ConductorTrack(const Performance& perf, const std::string& title,
         }
     };
 
-    if (MarksLoop(perf))
+    // Writes the tempo changes before tick `until`, and the reverb messages before tick `reverb_until`. A message that
+    // goes after the loopStart marker, and those after it, wait for `past_marker`.
+    const std::vector<ReverbMessage> reverb = ReverbMessages(perf.reverb_times, perf.loop);
+    std::size_t reverb_index = 0;
+    auto changes_before = [&](uint64_t until, uint64_t reverb_until, bool past_marker)
+    {
+        while (reverb_index < reverb.size() && reverb[reverb_index].tick < reverb_until &&
+               (past_marker || !reverb[reverb_index].after_loop_start))
+        {
+            const ReverbMessage& message = reverb[reverb_index];
+            tempo_before(std::min(until, uint64_t{message.tick} + 1));
+            conductor.Event(message.tick * scale, SysExEvent(message.bytes));
+            reverb_index++;
+        }
+
+        tempo_before(until);
+    };
+
+    if (MarksLoop(perf.loop))
     {
         const uint64_t start = perf.loop->start;
-        tempo_before(start);
+        changes_before(start, start + 1, false);
         conductor.Meta(start * scale, meta::kMarker, "loopStart");
         if (first_channel >= 0)
         {
@@ -300,14 +312,16 @@ TrackEncoder ConductorTrack(const Performance& perf, const std::string& title,
         }
 
         // A player that loops goes back to the event after the marker, or after CC111. A tempo change on the first tick
-        // of the loop goes after both. Every pass then starts with it.
-        tempo_before(start + 1);
+        // of the loop goes after both. Every pass then starts with it. A reverb time on that tick goes before the
+        // marker. It comes again after CC111 if the loop ends with another (ReverbMessages).
+        changes_before(start + 1, start + 1, true);
 
-        tempo_before(uint64_t{perf.loop->end} + 1);
+        const uint64_t after_end = uint64_t{perf.loop->end} + 1;
+        changes_before(after_end, after_end, true);
         conductor.Meta(perf.loop->end * scale, meta::kMarker, "loopEnd");
     }
 
-    tempo_before(UINT64_MAX);
+    changes_before(UINT64_MAX, UINT64_MAX, true);
     conductor.End(perf.end_tick * scale);
 
     return conductor;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 
-// Standard MIDI File encoding: variable-length quantities, the header and track chunks, the bytes of meta and tempo
-// events, and an encoder for the events of a track in time order.
+// Standard MIDI File encoding: variable-length quantities, the header and track chunks, the bytes of meta, tempo and
+// system exclusive events, and an encoder for the events of a track in time order.
 
 #pragma once
 
@@ -74,6 +74,16 @@ std::vector<uint8_t> MetaEvent(uint8_t type, const std::string& text);
 // Returns the bytes of a tempo event of `micros_per_quarter` microseconds per quarter note. The event contains only the
 // low 24 bits of the value.
 std::vector<uint8_t> TempoEvent(uint32_t micros_per_quarter);
+
+// Returns the Universal Real Time system exclusive message to every device with the sub-IDs `sub_id_1` and `sub_id_2`
+// and the data bytes `data`: F0 7F 7F, the sub-IDs, the data and F7. Throws std::invalid_argument if a sub-ID or a data
+// byte is above 127.
+std::vector<uint8_t> UniversalRealTime(uint8_t sub_id_1, uint8_t sub_id_2, std::initializer_list<uint8_t> data);
+
+// Returns the bytes of the event that contains the system exclusive message `message`, from its F0 to its F7: F0, the
+// number of bytes after F0 as a variable-length quantity, then those bytes. Throws std::invalid_argument for a message
+// that doesn't start with F0 and end with F7, or that has a byte above 127 between them.
+std::vector<uint8_t> SysExEvent(std::span<const uint8_t> message);
 
 // Builds the data of a track chunk from events in time order, with delta times in MIDI ticks.
 class TrackEncoder

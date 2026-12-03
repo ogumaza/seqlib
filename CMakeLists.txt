@@ -2,7 +2,7 @@
 
 cmake_minimum_required(VERSION 3.20)
 
-project(seqlib VERSION 2.1.0 DESCRIPTION "MIDI, SoundFont 2 and SFZ files" LANGUAGES CXX)
+project(seqlib VERSION 2.2.0 DESCRIPTION "MIDI, SoundFont 2 and SFZ files" LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
@@ -54,6 +54,7 @@ function(seqlib_set_flags target)
 endfunction()
 
 add_library(seqlib STATIC
+  src/envelope_fall.cpp
   src/file_name.cpp
   src/loop.cpp
   src/midi/builder.cpp
@@ -62,6 +63,7 @@ add_library(seqlib STATIC
   src/midi/performance_writer.cpp
   src/midi/reader.cpp
   src/midi/recorder.cpp
+  src/midi/reverb.cpp
   src/read_error.cpp
   src/sf2/presets.cpp
   src/sf2/reader.cpp
@@ -95,10 +97,12 @@ if(SEQLIB_BUILD_TESTS)
   enable_testing()
   add_executable(seqlib_tests
     tests/builder_test.cpp
+    tests/envelope_fall_test.cpp
     tests/file_name_test.cpp
     tests/loop_test.cpp
     tests/midi_reader_test.cpp
     tests/midi_recorder_test.cpp
+    tests/midi_reverb_test.cpp
     tests/midi_writer_test.cpp
     tests/presets_test.cpp
     tests/sf2_reader_test.cpp
@@ -117,8 +121,8 @@ if(SEQLIB_BUILD_TESTS)
   target_compile_definitions(seqlib_tests PRIVATE SEQLIB_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
   seqlib_set_flags(seqlib_tests)
   # One test for each module, run by the name of the module.
-  foreach(module builder file_name loop midi_reader midi_recorder midi_writer presets sf2_reader sf2_samples sf2_sources
-                 sf2_writer sfz_opcodes sfz_text sfz_track_file testing units wav)
+  foreach(module builder envelope_fall file_name loop midi_reader midi_recorder midi_reverb midi_writer presets sf2_reader
+                 sf2_samples sf2_sources sf2_writer sfz_opcodes sfz_text sfz_track_file testing units wav)
     add_test(NAME seqlib_${module} COMMAND seqlib_tests ${module})
   endforeach()
 endif()

@@ -9,11 +9,14 @@
 #include <deque>
 #include <functional>
 #include <numbers>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "seqlib/midi/controllers.h"
 #include "seqlib/midi/encoder.h"
+#include "seqlib/midi/performance.h"
 
 namespace seqlib::midi
 {
@@ -38,9 +41,9 @@ int PitchWheelValue(double fraction);
 
 // A track of a Standard MIDI File. Events can be added in any order. They're written by tick. At the same tick, meta
 // events come first, then system exclusive messages, note-offs, key pressures, bank selects, program changes,
-// controllers, pitch bends and note-ons. Events of one kind keep the order they were added in. The events of a tick can
-// also be split into steps. The events of each step come after those of the steps before it. Steps allow a note to play
-// between two program changes at its tick.
+// controllers, the reverb time that comes again at a loop start (ReverbTimes), pitch bends and note-ons. Events of one
+// kind keep the order they were added in. The events of a tick can also be split into steps. The events of each step
+// come after those of the steps before it. Steps allow a note to play between two program changes at its tick.
 class TrackBuilder
 {
 public:
@@ -62,10 +65,18 @@ public:
     // back to the marker and keeps the tempo it was playing then plays at the tempo that the tick had the first time.
     void RepeatTempo(uint32_t tick);
 
-    // Adds the system exclusive message `message`, from its F0 to its F7. The event contains F0, the number of bytes
-    // after F0 as a variable-length quantity, then those bytes. Throws std::invalid_argument for a message that doesn't
-    // start with F0 and end with F7, or that has a byte above 127 between them.
+    // Adds the system exclusive message `message`, from its F0 to its F7, as SysExEvent() encodes it. Throws
+    // std::invalid_argument for a message that SysExEvent() refuses.
     void SysEx(uint32_t tick, const std::vector<uint8_t>& message);
+
+    // Adds the messages that set the reverb times `times` of a file that loops over `loop`, if it loops
+    // (ReverbMessages). They sort with the meta events of their ticks. A system exclusive message at the same tick,
+    // such as a reset, therefore comes after them. Call it after Name(): a call before it puts the messages ahead of
+    // the track name. Call it before the loopStart and loopEnd markers are added. A player that loops would otherwise
+    // play Reverb Type on every pass, and a time on the last tick of the loop would come after the loopEnd marker. Only
+    // the message that sets the start time again goes after the loopStart marker, and after the controllers of the
+    // tick.
+    void ReverbTimes(std::span<const Performance::ReverbTime> times, const std::optional<Performance::Loop>& loop);
 
     // Adds a note-on at step `step` of its tick. With `before_programs`, the note-on goes before the bank selects and
     // program changes at the same step. Such a note plays with the program from before them.
@@ -121,6 +132,7 @@ private:
         kBank = 15,
         kProgram = 20,
         kControl = 30,
+        kLoopReverbTime = 35,
         kBend = 40,
         kNoteOn = 50
     };

@@ -407,6 +407,14 @@ void EndAt(Performance& perf, uint32_t end_tick)
 {
     EndPassAt(perf, end_tick);
     std::erase_if(perf.tempo, [end_tick](const Performance::Tempo& t) { return t.tick > end_tick; });
+
+    // The first reverb time counts from tick 0, whatever its tick.
+    if (!perf.reverb_times.empty())
+    {
+        const auto late = std::remove_if(perf.reverb_times.begin() + 1, perf.reverb_times.end(),
+                                         [end_tick](const Performance::ReverbTime& t) { return t.tick > end_tick; });
+        perf.reverb_times.erase(late, perf.reverb_times.end());
+    }
 }
 
 } // namespace seqlib::midi

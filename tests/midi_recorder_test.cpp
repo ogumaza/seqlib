@@ -621,9 +621,10 @@ Performance AcrossTheEnd()
 
 SEQLIB_TEST(midi_recorder, EndPassAt)
 {
-    // AcrossTheEnd, with tempo changes before and after the end.
+    // AcrossTheEnd, with tempo changes and reverb times before and after the end.
     Performance perf = AcrossTheEnd();
     perf.tempo = {{.tick = 0, .bpm = 120.0}, {.tick = 5, .bpm = 90.0}};
+    perf.reverb_times = {{.tick = 0, .seconds = 1.0}, {.tick = 5, .seconds = 3.0}};
     perf.end_tick = 9;
 
     const std::set<uint32_t> cut = EndPassAt(perf, 4);
@@ -633,14 +634,17 @@ SEQLIB_TEST(midi_recorder, EndPassAt)
                                  {.tick = 4, .kind = EventKind::kNoteOff, .key = 60, .note = 1}});
     CheckEvents(perf.tracks[1], {{.tick = 4, .kind = EventKind::kVolume, .value = 70}});
     SEQLIB_CHECK_EQ(perf.tempo.size(), 2u);
+    SEQLIB_CHECK_EQ(perf.reverb_times.size(), 2u);
+    SEQLIB_CHECK_EQ(perf.reverb_times.back().tick, 5u);
     SEQLIB_CHECK_EQ(perf.end_tick, 9u);
 }
 
 SEQLIB_TEST(midi_recorder, EndAt)
 {
-    // AcrossTheEnd, with tempo changes before, at and after the end.
+    // AcrossTheEnd, with tempo changes and reverb times before, at and after the end.
     Performance perf = AcrossTheEnd();
     perf.tempo = {{.tick = 0, .bpm = 120.0}, {.tick = 4, .bpm = 100.0}, {.tick = 5, .bpm = 90.0}};
+    perf.reverb_times = {{.tick = 0, .seconds = 1.0}, {.tick = 4, .seconds = 2.0}, {.tick = 5, .seconds = 3.0}};
 
     EndAt(perf, 4);
 
@@ -649,7 +653,24 @@ SEQLIB_TEST(midi_recorder, EndAt)
     CheckEvents(perf.tracks[1], {{.tick = 4, .kind = EventKind::kVolume, .value = 70}});
     SEQLIB_CHECK_EQ(perf.tempo.size(), 2u);
     SEQLIB_CHECK_EQ(perf.tempo.back().tick, 4u);
+    SEQLIB_CHECK_EQ(perf.reverb_times.size(), 2u);
+    SEQLIB_CHECK_EQ(perf.reverb_times.back().tick, 4u);
     SEQLIB_CHECK_EQ(perf.end_tick, 0u);
+}
+
+// The first reverb time counts from tick 0. EndAt keeps it, even after the end.
+SEQLIB_TEST(midi_recorder, EndAtKeepsTheFirstReverbTime)
+{
+    Performance perf = AcrossTheEnd();
+    perf.reverb_times = {{.tick = 500, .seconds = 1.8}, {.tick = 600, .seconds = 1.0}};
+    Performance none = AcrossTheEnd();
+
+    EndAt(perf, 400);
+    EndAt(none, 400);
+
+    SEQLIB_CHECK_EQ(perf.reverb_times.size(), 1u);
+    SEQLIB_CHECK_EQ(perf.reverb_times[0].tick, 500u);
+    SEQLIB_CHECK(none.reverb_times.empty());
 }
 
 SEQLIB_TEST(midi_recorder, Levels)

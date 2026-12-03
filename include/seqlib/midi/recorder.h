@@ -219,7 +219,7 @@ bool StartsNote(const Performance& perf, uint32_t tick);
 // Ends the tracks of `perf` at `end_tick`: the end of a pass of a loop, or the end of a sequence that doesn't loop. A
 // note that starts before `end_tick` keeps its note-off, moved to `end_tick` if it comes later (ClampNoteOffs). Every
 // other event after `end_tick`, and every event of a note that starts at `end_tick` or later, is left out (CutAt).
-// Returns the ids of the notes left out. The tempo changes and `perf.end_tick` stay as they are.
+// Returns the ids of the notes left out. The tempo changes, the reverb times and `perf.end_tick` stay as they are.
 inline std::set<uint32_t> EndPassAt(Performance& perf, uint32_t end_tick)
 {
     ClampNoteOffs(perf, end_tick);
@@ -227,8 +227,8 @@ inline std::set<uint32_t> EndPassAt(Performance& perf, uint32_t end_tick)
     return CutAt(perf, end_tick);
 }
 
-// Ends `perf` at `end_tick`, where its last sound ends: EndPassAt, and every tempo change after `end_tick` is left out.
-// `perf.end_tick` stays as it is.
+// Ends `perf` at `end_tick`, where its last sound ends: EndPassAt, and every tempo change and reverb time after
+// `end_tick` is left out. The first reverb time stays: it counts from tick 0. `perf.end_tick` stays as it is.
 void EndAt(Performance& perf, uint32_t end_tick);
 
 // Returns the index of `key` in `presets`. A key that isn't there yet is added at the end.

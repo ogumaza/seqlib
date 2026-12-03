@@ -20,6 +20,7 @@
 #include "midi/values.h"
 #include "seqlib/midi/encoder.h"
 #include "seqlib/midi/reader.h"
+#include "seqlib/midi/reverb.h"
 
 namespace seqlib::midi
 {
@@ -112,17 +113,16 @@ void TrackBuilder::TimeSignature(uint32_t tick, int numerator, int denominator_p
 
 void TrackBuilder::SysEx(uint32_t tick, const std::vector<uint8_t>& message)
 {
-    const bool framed = message.size() >= 2 && message.front() == status::kSysEx && message.back() == status::kSysExEnd;
-    if (!framed || std::any_of(message.begin() + 1, message.end() - 1, [](uint8_t b) { return b > kMaxDataByte; }))
-    {
-        throw std::invalid_argument("a system exclusive message runs from F0 to F7 with only data bytes between them");
-    }
+    AddEvent(tick, kSysEx, SysExEvent(message));
+}
 
-    // F0, the number of bytes after it as a variable-length quantity, then those bytes.
-    std::vector<uint8_t> bytes = {status::kSysEx};
-    AppendVlq(bytes, static_cast<uint32_t>(message.size() - 1));
-    bytes.insert(bytes.end(), message.begin() + 1, message.end());
-    AddEvent(tick, kSysEx, std::move(bytes));
+void TrackBuilder::ReverbTimes(std::span<const Performance::ReverbTime> times,
+                               const std::optional<Performance::Loop>& loop)
+{
+    for (const ReverbMessage& message : ReverbMessages(times, loop))
+    {
+        AddEvent(message.tick, message.after_loop_start ? kLoopReverbTime : kMeta, SysExEvent(message.bytes));
+    }
 }
 
 void TrackBuilder::NoteOn(uint32_t tick, int ch, int key, int velocity, bool before_programs, int step)
