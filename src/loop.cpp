@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <span>
 #include <utility>
+#include <vector>
 
-#include "sf2/format.h"
+#include "seqlib/sf2/samples.h"
+#include "unroll.h"
 
 namespace seqlib
 {
@@ -27,6 +29,51 @@ constexpr uint32_t kSfzMinimum = 64;
 
 } // namespace
 
+namespace detail
+{
+
+UnrolledChannel UnrollChannel(std::span<const int16_t> points, uint32_t loop_start, uint32_t loop_end,
+                              uint32_t min_start, uint32_t min_before, uint32_t min_length, uint32_t after)
+{
+    const uint32_t ls = loop_start, len = loop_end - loop_start;
+    const std::span<const int16_t> body = points.subspan(ls, len);
+    uint32_t before = 0;
+    while (ls + before * len < min_start || before * len < min_before)
+    {
+        before++;
+    }
+
+    uint32_t reps = 1;
+    while (reps * len < min_length)
+    {
+        reps++;
+    }
+
+    UnrolledChannel u;
+    std::vector<int16_t>& out = u.points;
+    out.assign(points.begin(), points.begin() + ls);
+    for (uint32_t i = 0; i < before; i++)
+    {
+        out.insert(out.end(), body.begin(), body.end());
+    }
+
+    u.loop_start = static_cast<uint32_t>(out.size());
+    for (uint32_t i = 0; i < reps; i++)
+    {
+        out.insert(out.end(), body.begin(), body.end());
+    }
+    u.loop_end = static_cast<uint32_t>(out.size());
+
+    for (uint32_t i = 0; i < after; i++)
+    {
+        out.push_back(body[i % len]);
+    }
+
+    return u;
+}
+
+} // namespace detail
+
 PreparedWave UnrollLoop(const Pcm& pcm, uint32_t min_start, uint32_t min_before, uint32_t min_length, uint32_t after)
 {
     PreparedWave w;
@@ -40,39 +87,11 @@ PreparedWave UnrollLoop(const Pcm& pcm, uint32_t min_start, uint32_t min_before,
             continue;
         }
 
-        const uint32_t ls = pcm.loop_start, le = pcm.loop_end, len = le - ls;
-        const std::span<const int16_t> body = src.subspan(ls, len);
-        uint32_t before = 0;
-        while (ls + before * len < min_start || before * len < min_before)
-        {
-            before++;
-        }
-
-        uint32_t reps = 1;
-        while (reps * len < min_length)
-        {
-            reps++;
-        }
-
-        std::vector<int16_t> out(src.begin(), src.begin() + ls);
-        for (uint32_t i = 0; i < before; i++)
-        {
-            out.insert(out.end(), body.begin(), body.end());
-        }
-
-        w.loop_start = static_cast<uint32_t>(out.size());
-        for (uint32_t i = 0; i < reps; i++)
-        {
-            out.insert(out.end(), body.begin(), body.end());
-        }
-        w.loop_end = static_cast<uint32_t>(out.size());
-
-        for (uint32_t i = 0; i < after; i++)
-        {
-            out.push_back(body[i % len]);
-        }
-
-        w.channels.push_back(std::move(out));
+        detail::UnrolledChannel u =
+            detail::UnrollChannel(src, pcm.loop_start, pcm.loop_end, min_start, min_before, min_length, after);
+        w.loop_start = u.loop_start;
+        w.loop_end = u.loop_end;
+        w.channels.push_back(std::move(u.points));
     }
 
     return w;
@@ -80,7 +99,7 @@ PreparedWave UnrollLoop(const Pcm& pcm, uint32_t min_start, uint32_t min_before,
 
 PreparedWave PrepareForSoundFont(const Pcm& pcm)
 {
-    return UnrollLoop(pcm, detail::kLoopPadding, 0, detail::kMinLoop, kSoundFontTail);
+    return UnrollLoop(pcm, sf2::kLoopPadding, 0, sf2::kMinLoop, kSoundFontTail);
 }
 
 PreparedWave PrepareForSfz(const Pcm& pcm, uint32_t crossfade)

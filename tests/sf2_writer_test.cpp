@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "helpers.h"
+#include "seqlib/sf2/presets.h"
 #include "seqlib/sf2/writer.h"
 #include "test.h"
 #include "test_data.h"
@@ -208,8 +209,8 @@ sf2::SoundFont SortedCase()
     hit_inst.zones = {hit_zone};
     sf.instruments = {square_inst, hit_inst};
 
-    sf.presets = {PresetOf("Hit", 128, 0, 1), PresetOf("Square", 0, 5, 0), PresetOf("Square copy", 0, 5, 0),
-                  PresetOf("Low", 0, 1, 0)};
+    sf.presets = {sf2::InstrumentPreset("Hit", 128, 0, 1), sf2::InstrumentPreset("Square", 0, 5, 0),
+                  sf2::InstrumentPreset("Square copy", 0, 5, 0), sf2::InstrumentPreset("Low", 0, 1, 0)};
 
     return sf;
 }

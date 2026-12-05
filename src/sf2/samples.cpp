@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-// SoundFont samples from a prepared wave (see samples.h).
+// SoundFont samples from a prepared wave, and the loop of a sample (see samples.h).
 
 #include "seqlib/sf2/samples.h"
 
@@ -8,6 +8,8 @@
 #include <cstddef>
 #include <stdexcept>
 #include <utility>
+
+#include "unroll.h"
 
 namespace seqlib::sf2
 {
@@ -50,6 +52,20 @@ std::vector<uint16_t> AddSamples(SoundFont& sf, PreparedWave wave, const std::st
     }
 
     return ids;
+}
+
+void UnrollLoop(Sample& sample, uint32_t min_start, uint32_t min_before, uint32_t min_length, uint32_t after)
+{
+    if (sample.loop_end <= sample.loop_start)
+    {
+        return;
+    }
+
+    detail::UnrolledChannel u = detail::UnrollChannel(sample.data, sample.loop_start, sample.loop_end, min_start,
+                                                      min_before, min_length, after);
+    sample.data = std::move(u.points);
+    sample.loop_start = u.loop_start;
+    sample.loop_end = u.loop_end;
 }
 
 } // namespace seqlib::sf2

@@ -14,6 +14,7 @@
 
 #include "bytes.h"
 #include "seqlib/read_error.h"
+#include "seqlib/sf2/samples.h"
 #include "seqlib/sf2/soundfont.h"
 #include "sf2/format.h"
 
@@ -22,8 +23,6 @@ namespace seqlib::sf2
 namespace
 {
 
-using detail::kLoopPadding;
-using detail::kMinLoop;
 using detail::kNameSize;
 using detail::kZeroPoints;
 using detail::LoadLe16;

@@ -10,6 +10,7 @@
 #include <ostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 #include "seqlib/testing/check.h"
 
@@ -109,6 +110,22 @@ SEQLIB_TEST(testing, CheckEqGivesBothValues)
 
     SEQLIB_CHECK(c.checks == 2 && c.failures == 1);
     SEQLIB_CHECK(c.text.ends_with(": CHECK_EQ failed: 2 + 2 == 5 (4 vs 5)\n"));
+}
+
+SEQLIB_TEST(testing, CheckEqComparesTexts)
+{
+    // A std::string, a std::string_view and a C string compare by their characters. A failure quotes both.
+    const std::string made = std::string("Can't") + " read";
+    const seqlib::testing::Captured c = seqlib::testing::Capture(
+        [&made]
+        {
+            SEQLIB_CHECK_EQ(made, "Can't read");
+            SEQLIB_CHECK_EQ(std::string_view(made), made);
+            SEQLIB_CHECK_EQ(made, "Can't write");
+        });
+
+    SEQLIB_CHECK(c.checks == 3 && c.failures == 1);
+    SEQLIB_CHECK(c.text.ends_with(": CHECK_EQ failed: made == \"Can't write\"\n  \"Can't read\"\n  \"Can't write\"\n"));
 }
 
 SEQLIB_TEST(testing, CheckEqComparesValues)

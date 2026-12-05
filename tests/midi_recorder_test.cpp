@@ -306,6 +306,25 @@ SEQLIB_TEST(midi_recorder, ResendOnSwitch)
     SEQLIB_CHECK(switches == kExpectedSwitches);
 }
 
+// A stop goes on the part that it names, where nothing else sounds. It leaves the last values of the part alone.
+SEQLIB_TEST(midi_recorder, StopsPartsWhereNothingElseSounds)
+{
+    Recording r(SecondOptions());
+    Recorder& rec = r.recorder;
+    TrackOutput& out = r.outputs[2];
+    rec.SendSetting(r.perf, out, 0, EventKind::kVolume, 100, 1);
+
+    SEQLIB_CHECK(!rec.StopPart(r.perf, out, 1, 1, [](uint8_t part) { return part == 1; }));
+    SEQLIB_CHECK(rec.StopPart(r.perf, out, 1, 1, [](uint8_t part) { return part != 1; }, 0.5));
+    SEQLIB_CHECK(!rec.SendSetting(r.perf, out, 1, EventKind::kVolume, 100, 1));
+
+    CheckEvents(r.perf.tracks[2], {
+                                      {.tick = 0, .kind = EventKind::kVolume, .value = 100, .part = 1},
+                                      {.tick = 1, .kind = EventKind::kSoundOff, .part = 1, .after = 0.5},
+                                  });
+    SEQLIB_CHECK(r.perf.tracks[0].empty() && out.part == 0);
+}
+
 SEQLIB_TEST(midi_recorder, PartLimits)
 {
     for (const bool resend : {false, true})

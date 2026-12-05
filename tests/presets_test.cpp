@@ -19,7 +19,6 @@ namespace
 
 namespace sf2 = seqlib::sf2;
 
-using seqlib::test::PresetOf;
 using Names = std::vector<std::string>;
 
 SEQLIB_TEST(presets, NamesWithoutBank)
@@ -44,7 +43,7 @@ SEQLIB_TEST(presets, NamesNumberRepeats)
 SEQLIB_TEST(presets, Channel10Copy)
 {
     sf2::SoundFont sf;
-    sf.presets = {PresetOf("b0 p5", 0, 5, 0), PresetOf("b0 p6", 0, 6, 0)};
+    sf.presets = {sf2::InstrumentPreset("b0 p5", 0, 5, 0), sf2::InstrumentPreset("b0 p6", 0, 6, 0)};
     std::vector<std::string> warnings;
 
     sf2::AddChannel10Copy(sf, 1, warnings);
@@ -58,7 +57,7 @@ SEQLIB_TEST(presets, Channel10Copy)
 SEQLIB_TEST(presets, Channel10CopyWarnsOfATakenProgram)
 {
     sf2::SoundFont sf;
-    sf.presets = {PresetOf("b0 p5", 0, 5, 0), PresetOf("drums", sf2::kChannel10Bank, 5, 0)};
+    sf.presets = {sf2::InstrumentPreset("b0 p5", 0, 5, 0), sf2::InstrumentPreset("drums", sf2::kChannel10Bank, 5, 0)};
     std::vector<std::string> warnings;
 
     sf2::AddChannel10Copy(sf, 0, warnings);
@@ -219,6 +218,16 @@ SEQLIB_TEST(presets, AddInstrumentPreset)
     SEQLIB_REQUIRE_EQ(sf.presets[0].zones.size(), 1);
     SEQLIB_CHECK(Generators(sf.presets[0].zones[0]) ==
                  (std::vector<std::pair<uint16_t, uint16_t>>{{sf2::kInstrument, 1}}));
+}
+
+SEQLIB_TEST(presets, InstrumentPreset)
+{
+    const sf2::Preset preset = sf2::InstrumentPreset("Sample 03", 1, 5, 300);
+
+    SEQLIB_CHECK(preset.name == "Sample 03" && preset.bank == 1 && preset.program == 5);
+    SEQLIB_REQUIRE_EQ(preset.zones.size(), 1);
+    SEQLIB_CHECK(preset.zones[0].modulators.empty());
+    SEQLIB_CHECK(Generators(preset.zones[0]) == (std::vector<std::pair<uint16_t, uint16_t>>{{sf2::kInstrument, 300}}));
 }
 
 } // namespace

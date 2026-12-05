@@ -121,19 +121,25 @@ void AddGenerator(Zone& zone, uint16_t oper, int value)
     AddGenerators(zone, {&generator, 1});
 }
 
+Preset InstrumentPreset(const std::string& name, uint16_t bank, uint16_t program, uint16_t instrument)
+{
+    Preset preset;
+    preset.name = name;
+    preset.bank = bank;
+    preset.program = program;
+    Zone z;
+    z.generators.push_back(Generator::Value(kInstrument, instrument));
+    preset.zones.push_back(std::move(z));
+
+    return preset;
+}
+
 void AddInstrumentPreset(SoundFont& sf, uint32_t index, const std::string& name, Instrument instrument)
 {
     const auto instrument_index = static_cast<uint16_t>(sf.instruments.size());
     sf.instruments.push_back(std::move(instrument));
-
-    Preset preset;
-    preset.name = name;
-    preset.bank = static_cast<uint16_t>(index / midi::kProgramsPerBank);
-    preset.program = static_cast<uint16_t>(index % midi::kProgramsPerBank);
-    Zone z;
-    z.generators.push_back(Generator::Value(kInstrument, instrument_index));
-    preset.zones.push_back(std::move(z));
-    sf.presets.push_back(std::move(preset));
+    sf.presets.push_back(InstrumentPreset(name, static_cast<uint16_t>(index / midi::kProgramsPerBank),
+                                          static_cast<uint16_t>(index % midi::kProgramsPerBank), instrument_index));
 }
 
 } // namespace seqlib::sf2

@@ -24,7 +24,8 @@ seqlib depends on nothing but the C++ standard library.
   tempo of a sequence player on the tracks of a `Performance`, at the ticks of the sequence and between them. A setting
   goes before the note-ons at the end of its tick. Only a change is recorded. A track can switch its new notes to
   another part. Options cover the rules in which sequence players record differently, such as whether a switch sends the
-  settings of the old part to the new part.
+  settings of the old part to the new part. `StopPart` cuts a note with a sound off where nothing else sounds on its
+  part.
 - **MIDI file building** (`seqlib/midi/builder.h`): tracks whose events can be added in any order. At one tick, events
   sort by step and then by kind. A track can be retimed. `LevelsToControllers` turns left and right levels into pan and
   expression, and `kLoudestCentred` gives the level that a SoundFont player then plays. `PitchWheelValue` turns a
@@ -44,7 +45,8 @@ seqlib depends on nothing but the C++ standard library.
   instrument with a preset that plays it, preset names by bank and program, and the copies of presets that MIDI channel
   10 plays from bank 128.
 - **SoundFont samples** (`seqlib/sf2/samples.h`): the samples that a prepared wave becomes, mono or a linked stereo
-  pair, with loop points.
+  pair, with loop points. `UnrollLoop` unrolls the loop of a sample in place. `kLoopPadding` and `kMinLoop` give the
+  format's 8/32/8 rule on loops.
 - **SoundFont units** (`seqlib/sf2/units.h`): timecents, the frequency of an LFO in absolute cents, a square-root pan
   law converted to the SoundFont pan law, a sustain level as sustainVolEnv, and an attenuation in the form that a zone
   stores it. `AbsoluteCents` converts a frequency to absolute cents without the limits of the LFO generators. The
@@ -160,7 +162,8 @@ contraction. Link `seqlib::reproducible_fp` to build your sources the same way.
 
 `seqlib::testing` contains the checks that the unit tests of seqlib and of programs that use seqlib share. Its header is
 `seqlib/testing/check.h`. A failed check is reported and counted. The test goes on after it. A failed `SEQLIB_REQUIRE`
-or `SEQLIB_REQUIRE_EQ` returns from the function that contains it instead. Link `seqlib::testing` to your tests only.
+or `SEQLIB_REQUIRE_EQ` returns from the function that contains it instead. `SEQLIB_CHECK_EQ` compares two whole numbers
+by their values, or two texts, and reports both on a failure. Link `seqlib::testing` to your tests only.
 `Capture` runs a function with the state of the checks set aside, and returns what the checks wrote and counted. A test
 of a runner built on the checks can use it. `ErrorOf` returns the message of the exception that a function throws, and
 `Throws` returns whether it throws one.

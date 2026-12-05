@@ -12,6 +12,7 @@
 #include <source_location>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
@@ -147,6 +148,10 @@ auto AsInteger(T value)
     }
 }
 
+// Whether a value of type T reads as text: a std::string, a std::string_view or a C string.
+template <typename T>
+inline constexpr bool kIsText = std::is_convertible_v<const T&, std::string_view>;
+
 // A whole number as text: a signed one as signed, and an unsigned one as unsigned.
 template <typename T>
 std::string IntegerText(T value)
@@ -164,26 +169,44 @@ std::string IntegerText(T value)
 
 } // namespace detail
 
-// Counts a check that two whole numbers are equal, by their values whatever their types. On a failure, reports both.
-// Returns whether they're equal.
+// Counts a check that two whole numbers are equal, by their values whatever their types, or that two texts are equal.
+// On a failure, reports both, each text in quotes on a line of its own. Returns whether they're equal.
 template <typename A, typename B>
 bool CheckEqual(const A& a, const B& b, const char* a_text, const char* b_text, const char* file, int line)
 {
     static_assert(!std::is_floating_point_v<A> && !std::is_floating_point_v<B>,
-                  "SEQLIB_CHECK_EQ compares whole numbers; use SEQLIB_CHECK for floating-point values");
+                  "SEQLIB_CHECK_EQ compares whole numbers or texts; use SEQLIB_CHECK for floating-point values");
 
     checks++;
 
-    if (std::cmp_equal(detail::AsInteger(a), detail::AsInteger(b)))
+    if constexpr (detail::kIsText<A> && detail::kIsText<B>)
     {
-        return true;
+        const std::string_view a_value = a;
+        const std::string_view b_value = b;
+        if (a_value == b_value)
+        {
+            return true;
+        }
+
+        FailWith(file, line,
+                 std::string("CHECK_EQ failed: ") + a_text + " == " + b_text + "\n  \"" + std::string(a_value) +
+                     "\"\n  \"" + std::string(b_value) + "\"");
+
+        return false;
     }
+    else
+    {
+        if (std::cmp_equal(detail::AsInteger(a), detail::AsInteger(b)))
+        {
+            return true;
+        }
 
-    FailWith(file, line,
-             std::string("CHECK_EQ failed: ") + a_text + " == " + b_text + " (" + detail::IntegerText(a) + " vs " +
-                 detail::IntegerText(b) + ")");
+        FailWith(file, line,
+                 std::string("CHECK_EQ failed: ") + a_text + " == " + b_text + " (" + detail::IntegerText(a) + " vs " +
+                     detail::IntegerText(b) + ")");
 
-    return false;
+        return false;
+    }
 }
 
 // Prints the result of the run and returns its exit status. After a failure, Summary prints "N check(s) failed" and
@@ -285,7 +308,8 @@ Captured Capture(F f)
     (::seqlib::testing::checks++, \
      (expression) ? static_cast<void>(0) : ::seqlib::testing::Fail(#expression, __FILE__, __LINE__))
 
-// Checks that two whole numbers are equal. A failure reports both values. SEQLIB_CHECK_EQ is an expression too.
+// Checks that two whole numbers, or two texts, are equal. A failure reports both values. SEQLIB_CHECK_EQ is an
+// expression too.
 #define SEQLIB_CHECK_EQ(a, b) static_cast<void>(::seqlib::testing::CheckEqual((a), (b), #a, #b, __FILE__, __LINE__))
 
 // Like SEQLIB_CHECK and SEQLIB_CHECK_EQ, but a failed check also returns from the function that contains it.

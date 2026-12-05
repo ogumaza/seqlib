@@ -70,6 +70,9 @@ void AddGenerators(Zone& zone, std::span<const Generator> generators);
 // Adds generator `oper` with the signed amount `value` to `zone`, as AddGenerators does.
 void AddGenerator(Zone& zone, uint16_t oper, int value);
 
+// Returns a preset named `name` at `bank` and `program` with one zone, which names instrument `instrument`.
+Preset InstrumentPreset(const std::string& name, uint16_t bank, uint16_t program, uint16_t instrument);
+
 // Adds `instrument` to `sf`, and a preset named `name` that plays it, at bank index / 128 and program index % 128.
 void AddInstrumentPreset(SoundFont& sf, uint32_t index, const std::string& name, Instrument instrument);
 

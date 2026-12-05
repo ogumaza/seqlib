@@ -11,8 +11,6 @@
 #include <string>
 #include <vector>
 
-#include "seqlib/sf2/soundfont.h"
-
 namespace seqlib::test
 {
 
@@ -36,18 +34,6 @@ inline std::vector<int16_t> Ramp(int n, int step, int offset)
     }
 
     return samples;
-}
-
-// A preset with one zone. The zone names the instrument.
-inline sf2::Preset PresetOf(const std::string& name, uint16_t bank, uint16_t program, int instrument)
-{
-    sf2::Preset p;
-    p.name = name;
-    p.bank = bank;
-    p.program = program;
-    p.zones = {{{sf2::Generator::Value(sf2::kInstrument, instrument)}, {}}};
-
-    return p;
 }
 
 // Returns true if a line of `problems` contains `text`.

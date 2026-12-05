@@ -132,6 +132,26 @@ public:
         return false;
     }
 
+    // Stops part `part` of the MIDI track at once (EventKind::kSoundOff), `after` its tick, for a note that the player
+    // cuts there. A sound off stops every sound of its part. The stop is therefore recorded only if `sounds(part)` is
+    // false: nothing else sounds on the part. Returns true if it was recorded.
+    template <typename Sounds>
+    bool StopPart(Performance& perf, const TrackOutput& output, uint32_t tick, uint8_t part, Sounds sounds,
+                  double after = 0) const
+    {
+        if (sounds(part))
+        {
+            return false;
+        }
+
+        TrackEvent e;
+        e.kind = EventKind::kSoundOff;
+        e.after = after;
+        Emit(perf, output, tick, e, part);
+
+        return true;
+    }
+
     // Returns the id that the next note will have. The ids start at 1.
     uint32_t NextNote() const;
 
