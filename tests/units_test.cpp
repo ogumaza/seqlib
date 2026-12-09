@@ -347,6 +347,53 @@ SEQLIB_TEST(units, ZoneAttenuations)
     }
 }
 
+// The pan generator contains a pan up to its range of ±500 (section 8.1.3). A modulator from No Controller to the pan
+// contains the rest (sections 7.8, 8.2.1 and 9.5.1). The rest clamps to a modulator's amount.
+SEQLIB_TEST(units, ZonePans)
+{
+    namespace sf2 = seqlib::sf2;
+    struct ZonePanCase
+    {
+        int pan;
+        int generator;
+        int modulator; // 0 for none
+    };
+    constexpr ZonePanCase kZonePans[] = {
+        {0, 0, 0},         {250, 250, 0},    {-500, -500, 0},        {500, 500, 0},       {501, 500, 1},
+        {-590, -500, -90}, {1000, 500, 500}, {-40000, -500, -32768}, {40000, 500, 32767},
+    };
+
+    for (const ZonePanCase& c : kZonePans)
+    {
+        seqlib::testing::SetContext("pan " + std::to_string(c.pan));
+
+        const sf2::ZonePan pan = sf2::ToZonePan(c.pan);
+
+        SEQLIB_CHECK(pan.generator == c.generator);
+        if (!seqlib::testing::Check(pan.modulator.has_value() == (c.modulator != 0),
+                                    c.modulator != 0 ? "a modulator" : "no modulator"))
+        {
+            continue;
+        }
+        if (pan.modulator)
+        {
+            const sf2::Modulator& m = *pan.modulator;
+            SEQLIB_CHECK(m.source == sf2::kNoController && m.dest == sf2::kPan && m.amount == c.modulator);
+            SEQLIB_CHECK(m.amount_source == sf2::kNoController && m.transform == sf2::kLinear);
+        }
+    }
+}
+
+// kCc10ToPan maps CC10 through a bipolar linear source to half of a full pan (sections 8.2.1 and 8.4.6): -1 at 0, the
+// centre at 64 and 63/64 at 127.
+SEQLIB_TEST(units, Cc10Positions)
+{
+    SEQLIB_CHECK(seqlib::sf2::Cc10Position(0) == -1.0);
+    SEQLIB_CHECK(seqlib::sf2::Cc10Position(32) == -0.5);
+    SEQLIB_CHECK(seqlib::sf2::Cc10Position(64) == 0.0);
+    SEQLIB_CHECK(seqlib::sf2::Cc10Position(127) == 63.0 / 64.0);
+}
+
 // In a synthesizer that applies 0.4 of the generator and all of the modulator, every attenuation from 0 to 1440 cB
 // plays to within 0.2 cB up to 576 cB, and to within 0.5 cB above it.
 SEQLIB_TEST(units, ZoneAttenuationsPlayAtTheirLevel)

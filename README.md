@@ -25,7 +25,8 @@ seqlib depends on nothing but the C++ standard library.
   goes before the note-ons at the end of its tick. Only a change is recorded. A track can switch its new notes to
   another part. Options cover the rules in which sequence players record differently, such as whether a switch sends the
   settings of the old part to the new part. `StopPart` cuts a note with a sound off where nothing else sounds on its
-  part.
+  part. `ChangeNotePreset` gives a recorded note another preset after its tick, and leaves the tick's events as a
+  recording that sent that preset from the start.
 - **MIDI file building** (`seqlib/midi/builder.h`): tracks whose events can be added in any order. At one tick, events
   sort by step and then by kind. A track can be retimed. `LevelsToControllers` turns left and right levels into pan and
   expression, and `kLoudestCentred` gives the level that a SoundFont player then plays. `PitchWheelValue` turns a
@@ -40,7 +41,9 @@ seqlib depends on nothing but the C++ standard library.
   performance writer send.
 - **SoundFont 2 writing** (`seqlib/sf2/soundfont.h`, `seqlib/sf2/writer.h`): samples, instruments, presets, zones,
   generators and modulators, with stereo links, INFO fields in the order given, and the 46 zero points that the
-  format requires after each sample.
+  format requires after each sample. `FitsWriteLimits` says whether a SoundFont stays within the format's limits: at
+  most 65,535 zones, generators and modulators in the zones of its presets, and as many in the zones of its
+  instruments. `ZoneRecords` counts them for some zones.
 - **SoundFont presets** (`seqlib/sf2/presets.h`): the zone that plays a sample over a range of keys and velocities, an
   instrument with a preset that plays it, preset names by bank and program, and the copies of presets that MIDI channel
   10 plays from bank 128.
@@ -48,10 +51,11 @@ seqlib depends on nothing but the C++ standard library.
   pair, with loop points. `UnrollLoop` unrolls the loop of a sample in place. `kLoopPadding` and `kMinLoop` give the
   format's 8/32/8 rule on loops.
 - **SoundFont units** (`seqlib/sf2/units.h`): timecents, the frequency of an LFO in absolute cents, a square-root pan
-  law converted to the SoundFont pan law, a sustain level as sustainVolEnv, and an attenuation in the form that a zone
-  stores it. `AbsoluteCents` converts a frequency to absolute cents without the limits of the LFO generators. The
-  header also gives the ranges of the envelope generators, the largest attenuation and the fall of the decay and the
-  release of a volume envelope.
+  law converted to the SoundFont pan law, a sustain level as sustainVolEnv, and an attenuation and a pan in the form
+  that a zone stores them. `AbsoluteCents` converts a frequency to absolute cents without the limits of the LFO
+  generators. `Cc10Position` gives the pan at which `kCc10ToPan` places a value of CC10. The header also gives the
+  ranges of the envelope generators, the largest attenuation and the fall of the decay and the release of a volume
+  envelope.
 - **Envelope falls** (`seqlib/envelope_fall.h`): the fit of a fall in volume to a SoundFont or SFZ decay or release,
   which falls in a straight line of decibels. A straight line of amplitude to silence gets a stage with its energy, so
   that a note keeps its loudness. Another fall to silence gets a hold and a decay by least squares, or a release by the
@@ -103,6 +107,12 @@ same way. seqlib writes both values for those synthesizers:
   the default modulator. A synthesizer that follows the specification then pans as the others do.
   `kGlobalZoneModulators` contains `kCc10ToPan` and the modulators that turn off the velocity filter and set the full
   range of the pitch wheel.
+
+A zone's pan can also pass the range of the pan generator, -500 to 500, so that the zone and CC10 add up to a pan
+that neither gives alone. `ToZonePan` (`seqlib/sf2/units.h`) puts the pan up to that range in the generator, and the
+rest in a modulator without a source. A synthesizer adds both to CC10's pan and limits the sum to the range.
+FluidSynth applies the modulator from version 2.4.5. BASSMIDI and earlier versions of FluidSynth ignore it.
+`RegionZone` writes both.
 
 ## Building
 

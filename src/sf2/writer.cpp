@@ -145,11 +145,6 @@ struct ZoneLists
             gens.U16(x.amount);
             gen_count++;
         }
-
-        if (gen_count > 0xffff || mod_count > 0xffff || bag_count > 0xffff)
-        {
-            throw std::runtime_error("SoundFont too large (more than 65535 generators, modulators or zones)");
-        }
     }
 
     // Appends the required terminal record to each list.
@@ -353,6 +348,11 @@ Buffer SampleHeaders(const SoundFont& sf)
 // presets and the instruments.
 Buffer PdtaList(const SoundFont& sf, const WriteOptions& options)
 {
+    if (!FitsWriteLimits(sf))
+    {
+        throw std::runtime_error("SoundFont too large (more than 65535 generators, modulators or zones)");
+    }
+
     ZoneLists preset_zones;
     const Buffer phdr = PresetHeaders(sf, options, preset_zones);
     ZoneLists instrument_zones;
@@ -375,6 +375,38 @@ Buffer PdtaList(const SoundFont& sf, const WriteOptions& options)
 }
 
 } // namespace
+
+void ZoneRecords::Add(const std::vector<Zone>& zone_list)
+{
+    zones += zone_list.size();
+    for (const Zone& zone : zone_list)
+    {
+        generators += zone.generators.size();
+        modulators += zone.modulators.size();
+    }
+}
+
+bool ZoneRecords::Fits() const
+{
+    return zones <= kMaxZoneRecords && generators <= kMaxZoneRecords && modulators <= kMaxZoneRecords;
+}
+
+bool FitsWriteLimits(const SoundFont& sf)
+{
+    ZoneRecords presets;
+    for (const Preset& preset : sf.presets)
+    {
+        presets.Add(preset.zones);
+    }
+
+    ZoneRecords instruments;
+    for (const Instrument& instrument : sf.instruments)
+    {
+        instruments.Add(instrument.zones);
+    }
+
+    return presets.Fits() && instruments.Fits();
+}
 
 std::vector<uint8_t> Write(const SoundFont& sf, const WriteOptions& options)
 {

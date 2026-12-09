@@ -4,12 +4,16 @@
 // rules. Each ran the same calls with one of the two sets of options below. A test of one option compares a setting of
 // each set.
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
+#include <optional>
 #include <set>
 #include <span>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -74,23 +78,31 @@ struct Recording
     std::array<TrackOutput, 16> outputs{};
 };
 
+// Every field of `e` as text. The numbers have enough digits that two values differ in the text exactly where they
+// differ in the event.
+std::string Describe(const TrackEvent& e)
+{
+    std::ostringstream text;
+    text.precision(std::numeric_limits<double>::max_digits10);
+    text << "tick " << e.tick << ", kind " << static_cast<int>(e.kind) << ", key " << static_cast<int>(e.key)
+         << ", value " << static_cast<int>(e.value) << ", preset " << e.preset << ", semitones " << e.semitones
+         << ", note " << e.note << ", part " << static_cast<int>(e.part) << ", after " << e.after;
+
+    return text.str();
+}
+
+bool SameEvents(const std::vector<TrackEvent>& a, const std::vector<TrackEvent>& b)
+{
+    return std::ranges::equal(a, b, {}, Describe, Describe);
+}
+
 void CheckEvents(const std::vector<TrackEvent>& actual, const std::vector<TrackEvent>& expected)
 {
     SEQLIB_CHECK_EQ(actual.size(), expected.size());
     for (std::size_t i = 0; i < actual.size() && i < expected.size(); i++)
     {
         seqlib::testing::SetContext("event " + std::to_string(i));
-        const TrackEvent& a = actual[i];
-        const TrackEvent& e = expected[i];
-        SEQLIB_CHECK_EQ(a.tick, e.tick);
-        SEQLIB_CHECK_EQ(a.kind, e.kind);
-        SEQLIB_CHECK_EQ(a.key, e.key);
-        SEQLIB_CHECK_EQ(a.value, e.value);
-        SEQLIB_CHECK_EQ(a.preset, e.preset);
-        SEQLIB_CHECK(a.semitones == e.semitones);
-        SEQLIB_CHECK_EQ(a.note, e.note);
-        SEQLIB_CHECK_EQ(a.part, e.part);
-        SEQLIB_CHECK(a.after == e.after);
+        SEQLIB_CHECK_EQ(Describe(actual[i]), Describe(expected[i]));
     }
 
     seqlib::testing::SetContext("");
@@ -747,6 +759,216 @@ SEQLIB_TEST(midi_recorder, PresetIndices)
     SEQLIB_CHECK_EQ(strings, 1);
     SEQLIB_CHECK_EQ(piano_again, 0);
     SEQLIB_CHECK((presets == std::vector<std::string>{"piano", "strings"}));
+}
+
+// A step of the tick whose presets ChangeNotePreset changes: a note, a part switch or a setting.
+enum class Step
+{
+    kNote,
+    kSwitch,
+    kSetting,
+};
+
+// A recording of track 0, with the ids of the notes of tick 5 and their parts.
+struct PresetRecording
+{
+    Recorder recorder;
+    Performance perf;
+    TrackOutput output;
+    std::vector<uint32_t> notes;
+    std::vector<uint8_t> parts;
+};
+
+// Records track 0: a note with preset 7 at tick 0, then the steps of `steps` at tick 5. Each note of tick 5 sends its
+// preset from `presets`, a pitch and its note-on, then a pan, as a player sends them. A switch goes to the first part
+// other than the track's. A setting is a volume. The tick ends with the first note's note-off half a tick on. A note-on
+// that `gone` names is taken back afterwards, as a player can do.
+PresetRecording RecordPresets(const RecorderOptions& options, std::span<const Step> steps,
+                              std::span<const uint32_t> presets, std::optional<std::size_t> gone = std::nullopt)
+{
+    Recording r(options);
+    Recorder& rec = r.recorder;
+    TrackOutput& out = r.outputs[0];
+    rec.SendPreset(r.perf, out, 0, 7);
+    rec.NoteOff(r.perf, 0, 1, 0, 60, rec.NoteOn(r.perf, out, 0, 60, 100));
+
+    std::vector<uint32_t> notes;
+    std::vector<uint8_t> parts;
+    uint8_t volume = 0;
+    for (const Step step : steps)
+    {
+        switch (step)
+        {
+        case Step::kNote:
+            {
+                const std::size_t n = notes.size();
+                rec.SendPreset(r.perf, out, 5, presets[n]);
+                rec.SendPitch(r.perf, out, 5, static_cast<float>(n + 1) * 0.5f);
+                notes.push_back(rec.NoteOn(r.perf, out, 5, static_cast<uint8_t>(61 + n), 100));
+                parts.push_back(out.part);
+                rec.SendSetting(r.perf, out, 5, EventKind::kPan, static_cast<uint8_t>(20 + n));
+                break;
+            }
+
+        case Step::kSwitch:
+            rec.Switch(r.perf, out, 5, [](uint8_t) { return false; });
+            break;
+
+        case Step::kSetting:
+            rec.SendSetting(r.perf, out, 5, EventKind::kVolume, volume++);
+            break;
+        }
+    }
+    rec.NoteOff(r.perf, 0, 5, parts.front(), 61, notes.front(), 0.5);
+
+    if (gone)
+    {
+        const auto taken_back = [&](const TrackEvent& e)
+        {
+            return e.kind == EventKind::kNoteOn && e.note == notes[*gone];
+        };
+        std::erase_if(r.perf.tracks[0], taken_back);
+    }
+
+    return {rec, r.perf, out, notes, parts};
+}
+
+// Records `steps` with each choice of presets 7, 8 and 9 for the notes of tick 5, and changes the notes' presets to
+// each other choice: in the order of the notes, and in the reverse order. Returns the number of changes that
+// ChangeNotePreset refused, or whose events or last values differ from a recording that had the new presets from the
+// start. With `gone`, that note-on is taken back in both recordings before the change, and its note keeps its preset.
+std::size_t FailedPresetChanges(const RecorderOptions& options, std::span<const Step> steps,
+                                std::optional<std::size_t> gone = std::nullopt)
+{
+    const auto notes = static_cast<std::size_t>(std::ranges::count(steps, Step::kNote));
+    std::size_t choices = 1;
+    for (std::size_t n = 0; n < notes; n++)
+    {
+        choices *= 3;
+    }
+    const auto presets_of = [notes](std::size_t choice)
+    {
+        std::vector<uint32_t> presets;
+        for (std::size_t n = 0; n < notes; n++, choice /= 3)
+        {
+            presets.push_back(static_cast<uint32_t>(7 + choice % 3));
+        }
+        return presets;
+    };
+
+    std::size_t failed = 0;
+    for (std::size_t from = 0; from < choices; from++)
+    {
+        for (std::size_t to = 0; to < choices; to++)
+        {
+            const std::vector<uint32_t> first = presets_of(from);
+            std::vector<uint32_t> last = presets_of(to);
+            if (gone)
+            {
+                last[*gone] = first[*gone];
+            }
+            const PresetRecording expected = RecordPresets(options, steps, last, gone);
+            for (const bool reverse : {false, true})
+            {
+                PresetRecording r = RecordPresets(options, steps, first, gone);
+                bool changed = true;
+                for (std::size_t i = 0; i < notes; i++)
+                {
+                    const std::size_t n = reverse ? notes - 1 - i : i;
+                    if (first[n] != last[n])
+                    {
+                        changed = r.recorder.ChangeNotePreset(r.perf, r.output, 5, r.parts[n], r.notes[n], last[n]) &&
+                                  changed;
+                    }
+                }
+                const bool same = SameEvents(r.perf.tracks[0], expected.perf.tracks[0]) &&
+                                  r.output.sent == expected.output.sent && r.output.part == expected.output.part;
+                failed += changed && same ? 0 : 1;
+            }
+        }
+    }
+
+    return failed;
+}
+
+// One, two and three notes of a tick on one part, with settings after them: every change of their presets gives the
+// events and the last values of a recording with the new presets, with each set of options.
+SEQLIB_TEST(midi_recorder, ChangeNotePresetOnOnePart)
+{
+    const std::vector<std::vector<Step>> kTicks = {
+        {Step::kNote},
+        {Step::kNote, Step::kSetting},
+        {Step::kNote, Step::kNote},
+        {Step::kNote, Step::kSetting, Step::kNote, Step::kSetting},
+        {Step::kNote, Step::kNote, Step::kNote},
+        {Step::kSetting, Step::kNote, Step::kNote, Step::kSetting, Step::kNote, Step::kSetting},
+    };
+
+    for (const std::vector<Step>& steps : kTicks)
+    {
+        SEQLIB_CHECK_EQ(FailedPresetChanges(FirstOptions(), steps), 0);
+        SEQLIB_CHECK_EQ(FailedPresetChanges(SecondOptions(), steps), 0);
+    }
+}
+
+// Notes on two and three parts of a tick, with a part switch between them. A switch that sends the old part's values
+// sends the preset that the old part has after the changes.
+SEQLIB_TEST(midi_recorder, ChangeNotePresetAcrossSwitches)
+{
+    const std::vector<std::vector<Step>> kTicks = {
+        {Step::kSwitch, Step::kNote},
+        {Step::kNote, Step::kSwitch, Step::kNote},
+        {Step::kNote, Step::kNote, Step::kSwitch, Step::kNote},
+        {Step::kNote, Step::kSwitch, Step::kNote, Step::kSwitch, Step::kNote},
+        {Step::kNote, Step::kSwitch, Step::kSetting, Step::kNote, Step::kSetting, Step::kNote, Step::kSwitch},
+    };
+
+    for (const std::vector<Step>& steps : kTicks)
+    {
+        SEQLIB_CHECK_EQ(FailedPresetChanges(FirstOptions(), steps), 0);
+        SEQLIB_CHECK_EQ(FailedPresetChanges(SecondOptions(), steps), 0);
+    }
+}
+
+// A player takes a note-on of the tick back. A preset event that a change gives its note goes where the note-on was:
+// before the next note's preset event or note-on.
+SEQLIB_TEST(midi_recorder, ChangeNotePresetBesideANoteTakenBack)
+{
+    const std::vector<Step> kSteps = {Step::kNote, Step::kNote, Step::kNote};
+
+    SEQLIB_CHECK_EQ(FailedPresetChanges(SecondOptions(), kSteps, 1), 0);
+    SEQLIB_CHECK_EQ(FailedPresetChanges(FirstOptions(), kSteps, 1), 0);
+}
+
+// The change of the preset that SendPreset sent for a note, step by step. Both notes of tick 5 play preset 7, the
+// part's preset from tick 0, without a preset event. The first takes preset 8: a preset event goes before its note-on,
+// and the second note gets an event of preset 7 before its note-on. A change of another tick, note or part is refused.
+SEQLIB_TEST(midi_recorder, ChangeNotePreset)
+{
+    const std::vector<Step> kSteps = {Step::kNote, Step::kNote};
+    const std::vector<uint32_t> kPresets = {7, 7};
+    PresetRecording r = RecordPresets(SecondOptions(), kSteps, kPresets);
+    const std::vector<TrackEvent> before = r.perf.tracks[0];
+
+    const bool other_tick = r.recorder.ChangeNotePreset(r.perf, r.output, 4, 0, r.notes[0], 8);
+    const bool other_note = r.recorder.ChangeNotePreset(r.perf, r.output, 5, 0, 99, 8);
+    const bool other_part = r.recorder.ChangeNotePreset(r.perf, r.output, 5, 1, r.notes[0], 8);
+    const bool unchanged = SameEvents(r.perf.tracks[0], before);
+    const bool first = r.recorder.ChangeNotePreset(r.perf, r.output, 5, 0, r.notes[0], 8);
+
+    SEQLIB_CHECK(!other_tick && !other_note && !other_part && unchanged);
+    SEQLIB_CHECK(first);
+    CheckEvents(r.perf.tracks[0], {{.tick = 0, .kind = EventKind::kPreset, .preset = 7},
+                                   {.tick = 0, .kind = EventKind::kNoteOn, .key = 60, .value = 100, .note = 1},
+                                   {.tick = 1, .kind = EventKind::kNoteOff, .key = 60, .note = 1},
+                                   {.tick = 5, .kind = EventKind::kPitch, .semitones = 1.0f},
+                                   {.tick = 5, .kind = EventKind::kPan, .value = 21},
+                                   {.tick = 5, .kind = EventKind::kPreset, .preset = 8},
+                                   {.tick = 5, .kind = EventKind::kNoteOn, .key = 61, .value = 100, .note = 2},
+                                   {.tick = 5, .kind = EventKind::kPreset, .preset = 7},
+                                   {.tick = 5, .kind = EventKind::kNoteOn, .key = 62, .value = 100, .note = 3},
+                                   {.tick = 5, .kind = EventKind::kNoteOff, .key = 61, .note = 2, .after = 0.5}});
+    SEQLIB_CHECK((r.output.sent.at({0, EventKind::kPreset}) == 7));
 }
 
 } // namespace

@@ -71,9 +71,14 @@ Zone RegionZone(const ZoneValues& values)
     {
         z.modulators.push_back(*attenuation.modulator);
     }
-    if (values.pan != 0)
+    const ZonePan pan = ToZonePan(values.pan);
+    if (pan.generator != 0)
     {
-        gen(kPan, values.pan);
+        gen(kPan, pan.generator);
+    }
+    if (pan.modulator)
+    {
+        z.modulators.push_back(*pan.modulator);
     }
 
     if (values.delay)

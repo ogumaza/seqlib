@@ -31,6 +31,16 @@ bool IsSetting(EventKind kind);
 // A switch of the new notes and changes of a track to another part: the tick, the MIDI track and the new part.
 using PartSwitch = std::tuple<uint32_t, int, uint8_t>;
 
+// A call of the recorder that set the preset of a track's part: SendPreset, or a part switch from part `from`.
+// SendPreset sends the preset of note `note`: the id of the next note-on (Recorder::NextNote).
+struct PresetCall
+{
+    uint8_t part = 0;
+    int from = -1; // the part that a switch left, or -1 for SendPreset
+    uint32_t preset = 0;
+    uint32_t note = 0;
+};
+
 // What a track of a player has sent to MIDI: the MIDI track that the events of the track go to, the part that its new
 // notes and changes go to, and the last values that each part was sent. A player keeps one for each of its tracks.
 // Several tracks of a player may share a MIDI track. Give them different parts: `sent` and `pitch` contain the values
@@ -47,6 +57,13 @@ struct TrackOutput
     // The last pitch of each part in semitones. A part without an entry is at 0. For a part whose entry is empty, the
     // next pitch is always recorded.
     std::map<uint8_t, std::optional<float>> pitch;
+
+    // For Recorder::ChangeNotePreset: the tick of the last call that set a preset, the calls of that tick in their
+    // order, and, for each part that they set or read, the preset before the tick's first such call. A part without a
+    // preset then has an empty entry.
+    uint32_t preset_tick = 0;
+    std::vector<PresetCall> preset_calls;
+    std::map<uint8_t, std::optional<int>> presets_before;
 };
 
 // The rules in which sequence players record differently.
@@ -106,6 +123,19 @@ public:
     // Records preset `preset` for the part that the new notes of the track go to, if the last preset of that part is
     // another. Returns true if it was recorded.
     bool SendPreset(Performance& perf, TrackOutput& output, uint32_t tick, uint32_t preset) const;
+
+    // Gives note `note` on part `part` of the track the preset `preset` in place of the one that SendPreset sent for it
+    // at `tick`, the track's last tick of a preset. Afterwards the tick's preset events and `output.sent` are those of
+    // a recording that sent `preset` for the note from the start: a preset event comes directly before the note-on
+    // unless the part already has the preset, the later notes of the tick keep the presets that SendPreset sent for
+    // them, and a later switch of the tick sends the new part what the old part then has. The other events stay as they
+    // are. A note-on directly follows its SendPreset in the recordings that this function changes: settings may come
+    // between them, other events may not. A new preset event of a note whose note-on is gone goes before the next event
+    // of a later preset call, or at the tick's end. Returns false, and changes nothing, if the track's last tick of a
+    // preset isn't `tick`, the tick has no SendPreset of the note on the part, or the tick's preset events of the parts
+    // aren't those that the calls sent.
+    bool ChangeNotePreset(Performance& perf, TrackOutput& output, uint32_t tick, uint8_t part, uint32_t note,
+                          uint32_t preset) const;
 
     // Records the pitch of part `part` in semitones, if it has moved from the last pitch of the part (pitch_tolerance).
     // A pitch between ticks comes `after` its tick. Such a pitch goes after the events recorded so far. Returns true if

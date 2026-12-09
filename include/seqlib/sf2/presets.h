@@ -39,7 +39,7 @@ struct ZoneValues
     std::pair<int, int> keys{0, 127};
     std::pair<int, int> velocities{0, 127};
     double attenuation = 0.0; // centibels, 0 to 1440, written in the form that ToZoneAttenuation (units.h) returns
-    int pan = 0;              // -500 (left) to 500 (right). 0 is left out
+    int pan = 0;              // in 0.1 % of a full pan, 0 at the centre: -500 is full left. Written as ToZonePan gives
     std::optional<int> delay; // the delay of the volume envelope in timecents, if the zone has one
 
     // The volume envelope: times in timecents, and the sustain in centibels of attenuation.
@@ -58,8 +58,9 @@ struct ZoneValues
 };
 
 // The zone with the generators of `values`, in this order: the key and velocity ranges, the attenuation, the pan, the
-// volume envelope, the root key, the tuning, the sample mode, the exclusive class and the sample. An attenuation beyond
-// the range of the generator also adds a modulator to the zone (ToZoneAttenuation).
+// volume envelope, the root key, the tuning, the sample mode, the exclusive class and the sample. An attenuation or a
+// pan beyond the range of its generator also adds a modulator to the zone (ToZoneAttenuation, ToZonePan). The modulator
+// of the attenuation comes first.
 Zone RegionZone(const ZoneValues& values);
 
 // Adds `generators` to `zone` in their order, before the last generator of the zone. SoundFont requires the sample

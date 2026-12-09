@@ -275,6 +275,41 @@ SEQLIB_TEST(sf2_writer, TooManyGeneratorsThrow)
     SEQLIB_CHECK(message == "SoundFont too large (more than 65535 generators, modulators or zones)");
 }
 
+// Each list of zones holds up to 65,535 zones, generators and modulators, the presets' and the instruments' apart.
+// FitsWriteLimits says whether Write takes a SoundFont: it writes one at the limits and refuses one past them.
+SEQLIB_TEST(sf2_writer, LimitsOfTheZoneLists)
+{
+    const auto zones_with = [](std::size_t generators, std::size_t modulators)
+    {
+        std::vector<sf2::Zone> zones(2);
+        zones[0].generators.assign(generators, G::Value(sf2::kPan, 0));
+        zones[1].modulators.assign(modulators, sf2::kCc10ToPan);
+        return zones;
+    };
+    sf2::SoundFont at_limits;
+    at_limits.instruments.push_back({"a", zones_with(sf2::kMaxZoneRecords, sf2::kMaxZoneRecords)});
+    at_limits.presets.push_back({"p", 0, 0, zones_with(sf2::kMaxZoneRecords, sf2::kMaxZoneRecords)});
+    sf2::SoundFont instrument_past = at_limits;
+    instrument_past.instruments.push_back({"b", zones_with(0, 1)});
+    sf2::SoundFont preset_past = at_limits;
+    preset_past.presets.push_back({"q", 0, 1, zones_with(1, 0)});
+    sf2::SoundFont zones_past;
+    zones_past.instruments.push_back({"c", std::vector<sf2::Zone>(sf2::kMaxZoneRecords + 1)});
+    sf2::ZoneRecords records;
+    records.Add(zones_with(3, 4));
+    records.Add(zones_with(1, 0));
+
+    const bool writes = !sf2::Write(at_limits).empty();
+
+    SEQLIB_CHECK(records.zones == 4 && records.generators == 4 && records.modulators == 4 && records.Fits());
+    SEQLIB_CHECK(sf2::FitsWriteLimits(at_limits) && writes);
+    for (const sf2::SoundFont* past : {&instrument_past, &preset_past, &zones_past})
+    {
+        SEQLIB_CHECK(!sf2::FitsWriteLimits(*past));
+        SEQLIB_CHECK(!seqlib::testing::ErrorOf<std::runtime_error>([&] { sf2::Write(*past); }).empty());
+    }
+}
+
 SEQLIB_TEST(sf2_writer, InfoIdWithoutFourCharactersThrows)
 {
     sf2::SoundFont sf;

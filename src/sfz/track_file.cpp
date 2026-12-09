@@ -8,6 +8,7 @@
 
 #include "midi/track_name.h"
 #include "seqlib/file_name.h"
+#include "seqlib/sf2/units.h"
 #include "seqlib/sfz/text.h"
 
 namespace seqlib::sfz
@@ -70,8 +71,8 @@ std::string ControlHeader()
 {
     std::string s = "<control>\ndefault_path=../" + kSamplesFolder + "/\nhint_ram_based=1\n\n";
 
-    // Map CC10 to (value - 64) / 64. That's the SoundFont pan convention that the MIDI writer uses.
-    s += Curve(kPanCurve, "CC10 to pan", [](int v) { return (v - 64) / 64.0; });
+    // Map CC10 to the position that the SoundFont's CC10 modulator gives it.
+    s += Curve(kPanCurve, "CC10 to pan", sf2::Cc10Position);
 
     return s;
 }

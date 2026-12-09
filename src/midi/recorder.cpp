@@ -36,6 +36,190 @@ bool StoreSent(TrackOutput& output, uint8_t part, EventKind kind, int value)
     return true;
 }
 
+// Adds `call` to the preset calls of the track's tick `tick` (TrackOutput::preset_calls), with the presets that its
+// parts have before the tick's first call. A call of another tick starts the list again.
+void LogPresetCall(TrackOutput& output, uint32_t tick, const PresetCall& call)
+{
+    if (output.preset_calls.empty() || output.preset_tick != tick)
+    {
+        output.preset_tick = tick;
+        output.preset_calls.clear();
+        output.presets_before.clear();
+    }
+
+    for (const int part : {static_cast<int>(call.part), call.from})
+    {
+        const auto at = static_cast<uint8_t>(part);
+        if (part >= 0 && !output.presets_before.contains(at))
+        {
+            const auto sent = output.sent.find({at, EventKind::kPreset});
+            output.presets_before[at] = sent != output.sent.end() ? std::optional<int>(sent->second) : std::nullopt;
+        }
+    }
+    output.preset_calls.push_back(call);
+}
+
+// Plays the preset calls `calls` again from the presets `presets` of their parts. Returns the preset of the event that
+// each call sends, or none for a call that sends none. `presets` ends as the presets of the parts after the calls.
+std::vector<std::optional<int>> PlayPresetCalls(const std::vector<PresetCall>& calls,
+                                                std::map<uint8_t, std::optional<int>>& presets, bool resend_on_switch)
+{
+    std::vector<std::optional<int>> sent;
+    for (const PresetCall& call : calls)
+    {
+        std::optional<int>& to = presets[call.part];
+        if (call.from < 0)
+        {
+            const auto preset = static_cast<int>(call.preset);
+            sent.push_back(to != preset ? std::optional<int>(preset) : std::nullopt);
+            to = preset;
+        }
+        else if (resend_on_switch)
+        {
+            const std::optional<int> from = presets[static_cast<uint8_t>(call.from)];
+            sent.push_back(from);
+            if (from)
+            {
+                to = from;
+            }
+        }
+        else
+        {
+            sent.push_back(std::nullopt);
+            to.reset();
+        }
+    }
+
+    return sent;
+}
+
+// The events of tick `tick` at the end of `events`: the index of the first, and the indexes of the tick's preset
+// events on the parts of `parts`, in their order.
+struct TickPresets
+{
+    std::size_t first = 0;
+    std::vector<std::size_t> sent_at;
+};
+
+TickPresets FindTickPresets(const std::vector<TrackEvent>& events, uint32_t tick,
+                            const std::map<uint8_t, std::optional<int>>& parts)
+{
+    TickPresets found;
+    found.first = events.size();
+    while (found.first > 0 && events[found.first - 1].tick >= tick)
+    {
+        found.first--;
+    }
+
+    for (std::size_t i = found.first; i < events.size(); i++)
+    {
+        if (events[i].tick == tick && events[i].kind == EventKind::kPreset && parts.contains(events[i].part))
+        {
+            found.sent_at.push_back(i);
+        }
+    }
+
+    return found;
+}
+
+// Rebuilds the events of tick `tick` in `events` (`found`) after a change of the presets that the tick's preset calls
+// `calls` send: `was` before the change and `now` after it (PlayPresetCalls). The events at `found.sent_at` are those
+// that `was` lists. A call that sends an event now and sent none before gets one directly before its note-on. Without
+// the note-on, the event goes before the next call's event or note-on, or at the end of the tick. A call that sent an
+// event keeps its place, with the preset that it sends now, or without the event if it sends none now.
+void RebuildTick(std::vector<TrackEvent>& events, uint32_t tick, const TickPresets& found,
+                 const std::vector<PresetCall>& calls, const std::vector<std::optional<int>>& was,
+                 const std::vector<std::optional<int>>& now)
+{
+    // Where each call's event stands, or else the note-on of its note.
+    const auto note_on_of = [&](const PresetCall& call) -> std::optional<std::size_t>
+    {
+        for (std::size_t i = found.first; i < events.size(); i++)
+        {
+            if (events[i].tick == tick && events[i].kind == EventKind::kNoteOn && events[i].note == call.note &&
+                events[i].part == call.part)
+            {
+                return i;
+            }
+        }
+
+        return std::nullopt;
+    };
+    std::vector<std::optional<std::size_t>> anchors(calls.size());
+    for (std::size_t c = 0, k = 0; c < calls.size(); c++)
+    {
+        if (was[c])
+        {
+            anchors[c] = found.sent_at[k++];
+        }
+        else if (calls[c].from < 0)
+        {
+            anchors[c] = note_on_of(calls[c]);
+        }
+    }
+
+    // The events that the calls add, at the index that each goes before, and the new preset of each kept event.
+    std::vector<std::pair<std::size_t, TrackEvent>> added;
+    std::map<std::size_t, std::optional<int>> kept;
+    for (std::size_t c = 0; c < calls.size(); c++)
+    {
+        if (was[c])
+        {
+            kept[*anchors[c]] = now[c];
+            continue;
+        }
+        if (!now[c])
+        {
+            continue;
+        }
+
+        std::size_t at = events.size();
+        for (std::size_t later = c; later < calls.size(); later++)
+        {
+            if (anchors[later])
+            {
+                at = *anchors[later];
+                break;
+            }
+        }
+        TrackEvent e;
+        e.tick = tick;
+        e.kind = EventKind::kPreset;
+        e.preset = static_cast<uint32_t>(*now[c]);
+        e.part = calls[c].part;
+        added.emplace_back(at, e);
+    }
+
+    std::ranges::stable_sort(added, {}, &std::pair<std::size_t, TrackEvent>::first);
+
+    // The tick's events again, with the added events, without the events that no call sends now.
+    std::vector<TrackEvent> rebuilt;
+    for (std::size_t i = found.first, next = 0; i <= events.size(); i++)
+    {
+        for (; next < added.size() && added[next].first == i; next++)
+        {
+            rebuilt.push_back(added[next].second);
+        }
+        if (i == events.size())
+        {
+            break;
+        }
+
+        const auto sent = kept.find(i);
+        if (sent == kept.end())
+        {
+            rebuilt.push_back(events[i]);
+        }
+        else if (sent->second)
+        {
+            rebuilt.push_back(events[i]);
+            rebuilt.back().preset = static_cast<uint32_t>(*sent->second);
+        }
+    }
+    events.erase(events.begin() + static_cast<std::ptrdiff_t>(found.first), events.end());
+    events.insert(events.end(), rebuilt.begin(), rebuilt.end());
+}
+
 } // namespace
 
 bool IsSetting(EventKind kind)
@@ -131,6 +315,7 @@ bool Recorder::SendSetting(Performance& perf, TrackOutput& output, uint32_t tick
 
 bool Recorder::SendPreset(Performance& perf, TrackOutput& output, uint32_t tick, uint32_t preset) const
 {
+    LogPresetCall(output, tick, {.part = output.part, .preset = preset, .note = next_note_});
     if (!StoreSent(output, output.part, EventKind::kPreset, static_cast<int>(preset)))
     {
         return false;
@@ -140,6 +325,54 @@ bool Recorder::SendPreset(Performance& perf, TrackOutput& output, uint32_t tick,
     e.kind = EventKind::kPreset;
     e.preset = preset;
     Emit(perf, output, tick, e);
+
+    return true;
+}
+
+bool Recorder::ChangeNotePreset(Performance& perf, TrackOutput& output, uint32_t tick, uint8_t part, uint32_t note,
+                                uint32_t preset) const
+{
+    // The note's last SendPreset in the tick.
+    std::vector<PresetCall>& calls = output.preset_calls;
+    const auto of_note = [part, note](const PresetCall& call)
+    {
+        return call.from < 0 && call.part == part && call.note == note;
+    };
+    const auto changed = std::find_if(calls.rbegin(), calls.rend(), of_note);
+    if (output.preset_tick != tick || changed == calls.rend())
+    {
+        return false;
+    }
+
+    // The preset events of the tick on the parts of the calls. The calls sent them in their order.
+    std::vector<TrackEvent>& events = perf.tracks[output.midi_track];
+    const TickPresets found = FindTickPresets(events, tick, output.presets_before);
+    std::map<uint8_t, std::optional<int>> presets = output.presets_before;
+    const std::vector<std::optional<int>> was = PlayPresetCalls(calls, presets, options_.resend_on_switch);
+    if (static_cast<std::size_t>(std::ranges::count_if(was, [](const auto& sent) { return sent.has_value(); })) !=
+        found.sent_at.size())
+    {
+        return false;
+    }
+
+    // The calls played again with the note's new preset, and the tick's events rebuilt from them.
+    changed->preset = preset;
+    presets = output.presets_before;
+    const std::vector<std::optional<int>> now = PlayPresetCalls(calls, presets, options_.resend_on_switch);
+    RebuildTick(events, tick, found, calls, was, now);
+
+    // The preset of each part after the calls of the tick.
+    for (const auto& [at, last] : presets)
+    {
+        if (last)
+        {
+            output.sent[{at, EventKind::kPreset}] = *last;
+        }
+        else
+        {
+            output.sent.erase({at, EventKind::kPreset});
+        }
+    }
 
     return true;
 }
@@ -175,6 +408,7 @@ bool Recorder::SendPitch(Performance& perf, TrackOutput& output, uint32_t tick, 
 void Recorder::SwitchTo(Performance& perf, TrackOutput& output, uint32_t tick, uint8_t part)
 {
     const uint8_t old = output.part;
+    LogPresetCall(output, tick, {.part = part, .from = old});
     output.part = part;
     part_switches_.emplace_back(tick, output.midi_track, part);
     MarkUsed(output.midi_track, part);

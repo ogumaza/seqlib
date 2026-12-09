@@ -171,6 +171,32 @@ SEQLIB_TEST(presets, RegionZoneScalesTheAttenuation)
     SEQLIB_CHECK(!generator(none) && none.modulators.empty());
 }
 
+// The pan of the zone as ToZonePan returns it: the generator, 17, contains the pan up to ±500. A modulator from No
+// Controller, 0, contains the rest. It comes after the attenuation's modulator.
+SEQLIB_TEST(presets, RegionZoneSplitsThePan)
+{
+    sf2::ZoneValues values;
+    values.attenuation = 700.0;
+    values.pan = -590;
+    sf2::ZoneValues inside;
+    inside.pan = 500;
+
+    const sf2::Zone zone = sf2::RegionZone(values);
+    const sf2::Zone within = sf2::RegionZone(inside);
+
+    const std::vector<std::pair<uint16_t, uint16_t>> kExpected = {
+        {43, 32512}, {44, 32512}, {48, 1440},  {17, 65036}, {34, 53536}, {35, 53536},
+        {36, 53536}, {37, 0},     {38, 53536}, {58, 60},    {53, 0},
+    };
+    SEQLIB_CHECK(Generators(zone) == kExpected);
+    SEQLIB_REQUIRE(zone.modulators.size() == 2);
+    SEQLIB_CHECK(zone.modulators[0].dest == sf2::kInitialAttenuation && zone.modulators[0].amount == 124);
+    const sf2::Modulator& pan = zone.modulators[1];
+    SEQLIB_CHECK(pan.source == sf2::kNoController && pan.dest == sf2::kPan && pan.amount == -90);
+    SEQLIB_CHECK(pan.amount_source == sf2::kNoController && pan.transform == sf2::kLinear);
+    SEQLIB_CHECK(within.modulators.empty());
+}
+
 // A generator added to a zone goes before the sample generator. The sample generator stays last. Several go in their
 // order.
 SEQLIB_TEST(presets, AddGeneratorKeepsTheSampleLast)

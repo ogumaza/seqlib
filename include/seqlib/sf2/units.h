@@ -85,4 +85,30 @@ struct ZoneAttenuation
 // attenuation.
 ZoneAttenuation ToZoneAttenuation(double centibels);
 
+// The range of the pan generator in 0.1 % of a full pan (section 8.1.3): -500 for full left to 500 for full right.
+inline constexpr int kMaxPan = 500;
+
+// A pan in the form that a zone stores it (ToZonePan).
+struct ZonePan
+{
+    int generator = 0;                  // the pan generator's value, -kMaxPan to kMaxPan. A zone leaves 0 out
+    std::optional<Modulator> modulator; // the pan beyond the range of the generator, if there is any
+};
+
+// Converts a zone's pan of `pan`, in 0.1 % of a full pan, into the value of the pan generator and a modulator for the
+// rest. The generator contains the pan up to its range of -500 to 500 (section 8.1.3). A modulator contains the rest.
+// Its source and its amount source are No Controller. Section 8.2.1 counts that source as 1. Its transform is linear.
+// Its amount adds to the value of the generator (sections 7.8 and 9.5.1).
+//
+// A synthesizer adds the generator and every modulator of the pan, CC10's (kCc10ToPan) among them, and plays the sum
+// within the generator's range. A zone whose pan passes the range still moves the sum by all of its pan. With CC10 at
+// full left, a zone at 700 plays 20 % right of the centre, where a zone at 500 plays at the centre. BASSMIDI and
+// versions of FluidSynth before 2.4.5 ignore the modulator. They play the zone at the generator's value. The rest is
+// clamped to a modulator's amount, -32768 to 32767.
+ZonePan ToZonePan(int pan);
+
+// The position, from -1 for full left to 63/64 for full right, at which kCc10ToPan places CC10's value `value`:
+// (value - 64) / 64. The modulator's source is bipolar and linear, and its amount of 500 is half of a full pan.
+double Cc10Position(int value);
+
 } // namespace seqlib::sf2

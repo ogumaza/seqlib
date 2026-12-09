@@ -96,4 +96,24 @@ ZoneAttenuation ToZoneAttenuation(double centibels)
     return result;
 }
 
+ZonePan ToZonePan(int pan)
+{
+    ZonePan result;
+    result.generator = std::clamp(pan, -kMaxPan, kMaxPan);
+
+    // The modulator contains what the generator leaves.
+    const int rest = pan - result.generator;
+    if (rest != 0)
+    {
+        result.modulator = Modulator{kNoController, kPan, ToAmount(rest), kNoController, kLinear};
+    }
+
+    return result;
+}
+
+double Cc10Position(int value)
+{
+    return (value - 64) / 64.0;
+}
+
 } // namespace seqlib::sf2
